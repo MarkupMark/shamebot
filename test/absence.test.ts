@@ -160,4 +160,46 @@ describe("Fuori casa", () => {
     await runDueChecks(store, async (_c, text) => void sent.push(plainText(text)), new Date(), first);
     expect(sent.some((text) => text.includes("Bagno"))).toBe(true);
   });
+
+  it("casa vuota: le attivita' di chiunque sono in pausa e al primo rientro slittano", async () => {
+    const { store, db, house, luca, anna } = await setup();
+    const created = new Date("2026-11-01T09:00:00.000Z");
+    const umido = await store.createTask(house.id, luca.id, "Umido", 2 * day, "high", created);
+    const vetri = await store.createTask(house.id, luca.id, "Vetri", 10 * day, "low", created);
+    await anchorAtCreation(db);
+
+    const lucaLeaves = new Date("2026-11-02T09:00:00.000Z");
+    const annaLeaves = new Date("2026-11-02T15:00:00.000Z");
+    const { absence: lucaAway } = await store.requestAbsence(house.id, luca.id, lucaLeaves);
+    await store.approveAbsence(house.id, lucaAway.id, anna.id, lucaLeaves);
+    expect(await store.emptySince(house.id)).toBeNull();
+    await store.requestAbsence(house.id, anna.id, annaLeaves);
+    expect(await store.emptySince(house.id)).toEqual(annaLeaves);
+
+    // Umido scade il 3 mentre la casa e' vuota: nessun avviso.
+    const sent: string[] = [];
+    await runDueChecks(store, async (_c, text) => void sent.push(plainText(text)), new Date("2026-11-04T10:00:00.000Z"), first);
+    expect(sent).toEqual([]);
+
+    // Luca rientra il 6 alle 15:00: la casa e' stata vuota 4 giorni esatti (dalla partenza di Anna).
+    const back = new Date("2026-11-06T15:00:00.000Z");
+    const result = await store.endAbsence(house.id, lucaAway.id, luca.id, back, tz);
+    expect(result?.moved.map((m) => [m.task.name, m.overdue])).toEqual([
+      ["Umido", true],
+      ["Vetri", false],
+    ]);
+    expect(getDueAt((await store.getTask(house.id, umido.id))!).toISOString()).toBe("2026-11-06T23:00:00.000Z");
+    expect(getDueAt((await store.getTask(house.id, vetri.id))!).toISOString()).toBe("2026-11-15T09:00:00.000Z");
+    expect(await store.emptySince(house.id)).toBeNull();
+  });
+
+  it("se c'e' ancora qualcuno in casa le attivita' di chiunque continuano", async () => {
+    const { store, house, luca } = await setup();
+    const start = new Date("2026-11-01T10:00:00.000Z");
+    await store.createTask(house.id, luca.id, "Umido", day, "high", start);
+    await store.requestAbsence(house.id, luca.id, start);
+    const sent: string[] = [];
+    await runDueChecks(store, async (_c, text) => void sent.push(plainText(text)), new Date("2026-11-03T10:00:00.000Z"), first);
+    expect(sent.length).toBe(1);
+  });
 });

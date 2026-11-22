@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import worker from "../src/worker.js";
 import { HouseStore } from "../src/services/store.js";
 import { createD1Db } from "../src/services/db.js";
@@ -77,6 +77,9 @@ describe("portale", () => {
   });
 
   it("crea, modifica, completa ed elimina attivita' scrivendo il registro", async () => {
+    // Giorno fisso (martedi'): di mercoledi' e domenica, dopo il passaggio a 2×/sett, il "Fatto" arriverebbe troppo presto.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-17T10:00:00.000Z") });
+    onTestFinished(() => void vi.useRealTimers());
     const { call, lucaSession, house } = await setup();
     const base = `/api/houses/${house.id}`;
 

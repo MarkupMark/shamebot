@@ -231,6 +231,26 @@ export class HouseStore {
     return new Set(rows.map((row) => awayKey(Number(row.house_id), Number(row.user_id))));
   }
 
+  /**
+   * Case vuote (tutti i membri fuori casa, anche solo in attesa di conferma): le attivita' di "chiunque"
+   * sono in pausa. Restituisce l'id della casa -> da quando e' vuota (l'ultima partenza).
+   */
+  async listEmptyHouses(): Promise<Map<number, Date>> {
+    const rows = await this.db.all(
+      `SELECT m.house_id, MAX(a.starts_at) AS since
+       FROM house_members m
+       LEFT JOIN absences a ON a.house_id = m.house_id AND a.user_id = m.user_id AND a.status IN ('pending', 'active')
+       GROUP BY m.house_id
+       HAVING SUM(CASE WHEN a.id IS NULL THEN 1 ELSE 0 END) = 0`,
+    );
+    return new Map(rows.map((row) => [Number(row.house_id), new Date(String(row.since))]));
+  }
+
+  /** Da quando la casa e' vuota (tutti fuori), oppure null se c'e' qualcuno. */
+  async emptySince(houseId: number): Promise<Date | null> {
+    return (await this.listEmptyHouses()).get(houseId) ?? null;
+  }
+
   async awayUserIds(houseId: number): Promise<Set<number>> {
     const rows = await this.db.all("SELECT user_id FROM absences WHERE house_id = ? AND status IN ('pending', 'active')", [houseId]);
     return new Set(rows.map((row) => Number(row.user_id)));
@@ -295,17 +315,32 @@ export class HouseStore {
     if (!absence || absence.status !== "active") {
       return null;
     }
+    // Se la casa era vuota, il primo che rientra fa ripartire anche le attivita' di "chiunque".
+    const emptySince = await this.emptySince(houseId);
     await this.db.run("UPDATE absences SET status = 'ended', ended_by = ?, ended_at = ? WHERE id = ?", [endedBy, now.toISOString(), absenceId]);
 
-    const start = new Date(absence.startsAt);
+    const tasks = await this.listTasks(houseId);
+    const moved = await this.shiftPausedTasks(
+      houseId,
+      tasks.filter((task) => task.assigneeId === absence.userId),
+      new Date(absence.startsAt),
+      now,
+      timezone,
+    );
+    if (emptySince) {
+      moved.push(...(await this.shiftPausedTasks(houseId, tasks.filter((task) => task.assigneeId === null), emptySince, now, timezone)));
+    }
+
+    return { absence: (await this.getAbsence(houseId, absenceId)) as Absence, moved };
+  }
+
+  /** Sposta le scadenze di attivita' rimaste in pausa da `start` a `now` (vedi endAbsence). */
+  private async shiftPausedTasks(houseId: number, tasks: Task[], start: Date, now: Date, timezone: string): Promise<MovedTask[]> {
     const awayMs = Math.max(0, now.getTime() - start.getTime());
     const endOfToday = endOfLocalDay(now, timezone);
     const moved: MovedTask[] = [];
 
-    for (const task of await this.listTasks(houseId)) {
-      if (task.assigneeId !== absence.userId) {
-        continue;
-      }
+    for (const task of tasks) {
       const due = getDueAt(task);
       if (due < start) {
         continue;
@@ -332,8 +367,7 @@ export class HouseStore {
       );
       moved.push({ task: (await this.getTask(houseId, task.id)) as Task, dueAt: newDue, overdue, shiftMs: overdue ? 0 : awayMs });
     }
-
-    return { absence: (await this.getAbsence(houseId, absenceId)) as Absence, moved };
+    return moved;
   }
 
   // ---- Scambi di turno ----

@@ -18,12 +18,16 @@ export async function runDueChecks(
   // Scadenze vecchie (di prima dei periodi fissi): si allineano alla fine del loro periodo.
   await store.alignDeadlinesToPeriods(now);
   const tasks = await store.listTasksWithHouses();
-  const away = await store.listAwayUsers();
+  const [away, emptyHouses] = await Promise.all([store.listAwayUsers(), store.listEmptyHouses()]);
   let sent = 0;
 
   for (const task of tasks) {
     // Chi e' fuori casa (assenza confermata) non riceve avvisi ne' insulti: le sue attivita' sono in pausa.
     if (task.assigneeId !== null && away.has(awayKey(task.house.id, task.assigneeId))) {
+      continue;
+    }
+    // Casa vuota (tutti fuori): anche le attivita' di "chiunque" sono in pausa.
+    if (task.assigneeId === null && emptyHouses.has(task.house.id)) {
       continue;
     }
 

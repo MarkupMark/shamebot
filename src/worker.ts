@@ -462,6 +462,8 @@ async function buildHousePayload(store: HouseStore, house: House, viewer: AppUse
   ]);
   // In attesa di conferma conta gia' come in pausa: il tempo si ferma dalla richiesta.
   const away = new Set(absences.map((absence) => absence.userId));
+  // Casa vuota: in pausa anche le attivita' di "chiunque".
+  const empty = members.length > 0 && members.every((member) => away.has(member.userId));
 
   const digestViews = await Promise.all(
     digestKindValues.map(async (kind) => {
@@ -487,7 +489,7 @@ async function buildHousePayload(store: HouseStore, house: House, viewer: AppUse
     tasks: sortTasksByDueDate(tasks).map((task) => ({
       ...mapTaskView(task, slots.filter((slot) => slot.taskId === task.id), store.timezone),
       // In pausa: tocca a chi e' fuori casa (niente avvisi; al rientro la scadenza si sposta).
-      paused: task.assigneeId !== null && away.has(task.assigneeId),
+      paused: task.assigneeId === null ? empty : away.has(task.assigneeId),
     })),
     absences: absences.map((absence) => ({
       id: absence.id,

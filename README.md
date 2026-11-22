@@ -54,7 +54,8 @@ e tiene un registro di chi ha fatto cosa. La "vergogna" e' solo interna alla cas
   riepilogo serale) mentre gli altri decidono. Se confermano la pausa vale dalla richiesta; se rifiutano (o lui annulla)
   il tempo riparte come se nulla fosse e gli avvisi arretrati arrivano al controllo successivo. Al rientro (lo segna lui o chiunque, dal portale o con `/rientro [nome]`) le
   attivita' scadute mentre era via vanno fatte entro la fine di quel giorno, le altre slittano di tutto il tempo in cui
-  e' stato fuori. Le attivita' di "chiunque" non vanno in pausa.
+  e' stato fuori. Le attivita' di "chiunque" vanno in pausa solo quando sono **tutti** fuori casa: dall'ultima partenza
+  niente avvisi, e al primo rientro slittano (o vanno fatte in giornata) come le altre.
 - **Insulti segreti.** Ogni coinquilino scrive dal portale (scheda Messaggi) i suoi insulti per attivita' poco importanti,
   medie e importanti: li vede solo lui. Quando un'attivita' scade, e al sollecito, il bot ne aggiunge uno a caso tra
   quelli scritti dagli **altri**, mai da chi lo riceve. Se nessuno ne ha scritti usa quelli predefiniti.
