@@ -185,3 +185,86 @@ export type NoticeStage = {
   key: NoticeStageKey;
   at: Date;
 };
+
+export const statsPeriodValues = ["7d", "30d", "all"] as const;
+export type StatsPeriod = (typeof statsPeriodValues)[number];
+
+export type DoneLogEvent = {
+  id: number;
+  userId: number | null;
+  userName: string;
+  taskId: number | null;
+  taskName: string;
+  createdAt: string;
+  dueAt: string | null;
+  assigneeId: number | null;
+  assigneeName: string | null;
+  severity: TaskSeverity | null;
+};
+
+export type WeeklySummarySettings = {
+  enabled: boolean;
+  /** 0 = domenica .. 6 = sabato (come Date.getUTCDay()). */
+  weekday: number;
+  /** Ora locale "HH:MM" (fuso della casa, default Europe/Rome). */
+  time: string;
+  lastSentDate: string | null;
+};
+
+export type MemberTaskStat = {
+  taskName: string;
+  count: number;
+  late: number;
+  severity: TaskSeverity;
+};
+
+export type MemberStats = {
+  userId: number;
+  displayName: string;
+  done: number;
+  doneOnTime: number;
+  doneLate: number;
+  bySeverity: Record<TaskSeverity, number>;
+  /** Ritardi attribuiti a chi doveva fare il turno (completati in ritardo o ancora aperti). */
+  lateCount: number;
+  openLateCount: number;
+  /** Attivita' completate al posto di un altro coinquilino assegnato. */
+  helpedOthers: number;
+  /** Differenza rispetto alla finestra precedente (null per "all"). */
+  delta: number | null;
+  awayDays: number;
+  tasks: MemberTaskStat[];
+};
+
+export type TaskStatsRow = {
+  taskName: string;
+  severity: TaskSeverity;
+  total: number;
+  byMember: Array<{ userId: number; displayName: string; count: number }>;
+};
+
+export type LateItem = {
+  taskName: string;
+  severity: TaskSeverity;
+  assigneeName: string | null;
+  completedByName: string | null;
+  overdueMs: number;
+  open: boolean;
+  at: string;
+};
+
+export type PeriodStats = {
+  period: StatsPeriod;
+  totalDone: number;
+  onTimeDone: number;
+  lateDone: number;
+  openLateCount: number;
+  totalLate: number;
+  onTimeRate: number | null;
+  avgDone: number;
+  members: MemberStats[];
+  byTask: TaskStatsRow[];
+  lateItems: LateItem[];
+};
+
+export type HouseStatsPayload = Record<StatsPeriod, PeriodStats>;

@@ -255,3 +255,30 @@ describe("Fuori casa dal portale", () => {
     expect(ended.json.tasks[0].paused).toBe(false);
   });
 });
+
+describe("Statistiche, grafico PNG e riepilogo settimanale dal portale", () => {
+  it("restituisce stats, valida weeklySummary e serve il PNG del grafico", async () => {
+    const { lucaSession, annaSession, house, luca, call } = await setup();
+    const base = `/api/houses/${house.id}`;
+    const created = await call(lucaSession, "POST", `${base}/tasks`, { name: "Bagno", interval: "1 settimana", severity: "importante", notify: false });
+    await call(lucaSession, "POST", `${base}/tasks/${created.json.task.id}/complete`);
+
+    const detail = await call(lucaSession, "GET", base);
+    expect(detail.json.stats["7d"].totalDone).toBe(1);
+    expect(detail.json.stats["7d"].members.find((m: { userId: number }) => m.userId === luca.id).done).toBe(1);
+    expect(detail.json.weeklySummary).toMatchObject({ enabled: true, weekday: 0, time: "20:00" });
+
+    const updated = await call(lucaSession, "PATCH", base, { weeklySummary: { enabled: false, weekday: 5, time: "18:30" } });
+    expect(updated.status).toBe(200);
+    expect(updated.json.weeklySummary).toMatchObject({ enabled: false, weekday: 5, time: "18:30" });
+    expect((await call(lucaSession, "PATCH", base, { weeklySummary: { weekday: 9 } })).status).toBe(400);
+
+    // Endpoint PNG autenticato solo per i membri
+    expect((await call(null, "GET", `${base}/stats/chart.png`)).status).toBe(401);
+    expect((await call(annaSession, "GET", `${base}/stats/chart.png`)).status).toBe(404);
+    expect((await call(lucaSession, "GET", `${base}/stats/chart.png?period=boh`)).status).toBe(400);
+
+    const pngRes = await call(lucaSession, "GET", `${base}/stats/chart.png?period=7d`);
+    expect(pngRes.status).toBe(200);
+  });
+});

@@ -33,11 +33,50 @@ export function deadlineDay(dueAt: Date, timezone = "Europe/Rome", now?: Date): 
 /** Pulsanti sotto un messaggio: righe di [testo, dato del callback]. */
 export type MessageButtons = Array<Array<{ text: string; data: string }>>;
 
+/** Pulsanti URL sotto una foto o messaggio (es. link al portale). */
+export type PhotoButton = { text: string; url: string };
+
 /** Invia un messaggio di testo a una chat Telegram. Implementato da bot.api, sostituibile nei test. */
 export type SendToChat = (chatId: number, text: string, buttons?: MessageButtons) => Promise<unknown>;
 
+/** Invia una foto PNG a una chat Telegram. Implementato da bot.api, sostituibile nei test. */
+export type SendPhotoToChat = (chatId: number, photo: Uint8Array, caption: string, buttons?: PhotoButton[][]) => Promise<unknown>;
+
 export async function safeSend(send: SendToChat, chatId: number, text: string, buttons?: MessageButtons): Promise<boolean> {
   return (await sendAndGetId(send, chatId, text, buttons)) !== false;
+}
+
+export async function safeSendPhoto(
+  sendPhoto: SendPhotoToChat,
+  chatId: number,
+  photo: Uint8Array,
+  caption: string,
+  buttons?: PhotoButton[][],
+): Promise<boolean> {
+  try {
+    await sendPhoto(chatId, photo, caption, buttons);
+    return true;
+  } catch (error) {
+    console.error(`Invio foto Telegram fallito verso ${chatId}:`, error);
+    return false;
+  }
+}
+
+/** Pulsante "Scopri di più" verso /#stats se `siteUrl` e' un URL pubblico HTTP(S) valido per Telegram. */
+export function statsMoreButtons(siteUrl?: string): PhotoButton[][] | undefined {
+  const trimmed = siteUrl?.trim().replace(/\/+$/, "");
+  if (!trimmed) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+      return undefined;
+    }
+    return [[{ text: "📊 Scopri di più", url: `${trimmed}/#stats` }]];
+  } catch {
+    return undefined;
+  }
 }
 
 /** Come safeSend ma restituisce l'id del messaggio inviato (null se sconosciuto), false se l'invio fallisce. */

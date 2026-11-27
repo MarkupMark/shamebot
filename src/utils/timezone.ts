@@ -38,3 +38,9 @@ export function endOfLocalDay(at: Date, timezone: string): Date {
   return localMidnight(new Date(midnight.getTime() + dayMs + 2 * 60 * 60 * 1000), timezone);
 }
 
+/** Giorno della settimana locale (0 = domenica .. 6 = sabato) nel fuso indicato. */
+export function localWeekday(at: Date, timezone: string): number {
+  const [y, m, d] = localParts(at, timezone).date.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay();
+}
+

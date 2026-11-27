@@ -1,10 +1,20 @@
-import { Bot, InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, InputFile } from "grammy";
 import type { Context } from "grammy";
-import type { AppUser, House, LogEntry, WebLoginRequest } from "../types/domain.js";
+import type { AppUser, House, LogEntry, StatsPeriod, WebLoginRequest } from "../types/domain.js";
 import type { HouseStore } from "../services/store.js";
 import { AbsenceError, HouseService, SwapError, TooEarlyError, type EditInChat } from "../services/houses.js";
 import { renderMentions } from "../utils/mention.js";
-import { compactTaskCount, formatTaskList, safeSend, type SendToChat } from "../services/notify.js";
+import {
+  compactTaskCount,
+  formatTaskList,
+  safeSend,
+  safeSendPhoto,
+  statsMoreButtons,
+  type SendPhotoToChat,
+  type SendToChat,
+} from "../services/notify.js";
+import { buildStatsCaption, computeSinglePeriodStats } from "../services/stats.js";
+import { renderStatsChartPng } from "../services/chart-png.js";
 import { formatFrequencyShort, parseDurationInput } from "../utils/duration.js";
 import { severityFromItalian, severityToItalian } from "../utils/labels.js";
 import { parseTaskNumber, sortTasksByDueDate } from "../utils/tasks.js";
@@ -22,12 +32,14 @@ export type BotApp = {
   bot: Bot;
   service: HouseService;
   send: SendToChat;
+  sendPhoto: SendPhotoToChat;
 };
 
 /** Menu comandi mostrato da Telegram digitando "/" nel gruppo della casa. */
 export const groupCommands = [
   { command: "attivita", description: "Elenco e scadenze" },
   { command: "fatto", description: "Segna come fatta" },
+  { command: "stats", description: "Grafico e bilancio coinquilini" },
   { command: "nuova", description: "Nuova: nome | frequenza | gravità" },
   { command: "modifica", description: "Modifica: n | nome | frequenza | gravità" },
   { command: "elimina", description: "Elimina: n" },
@@ -55,6 +67,7 @@ const loginCodePattern = /^\d{6}$/;
 const helpText = [
   "/attivita · elenco",
   "/fatto [n] · segna fatta",
+  "/stats [30|tutto] · grafico coinquilini",
   "/nuova nome | frequenza | gravità",
   "/modifica n | nome | frequenza | gravità",
   "/elimina n",
@@ -101,6 +114,15 @@ export function createBotApp({ store, botToken, siteUrl, timezone, sendMessages 
         const { text, entities } = renderMentions(raw);
         return bot.api.editMessageText(chatId, messageId, text, entities.length ? { entities } : undefined);
       }
+    : async () => undefined;
+  const sendPhoto: SendPhotoToChat = sendMessages
+    ? (chatId, photo, caption, buttons) =>
+        bot.api.sendPhoto(chatId, new InputFile(photo, "riepilogo.png"), {
+          caption,
+          ...(buttons
+            ? { reply_markup: InlineKeyboard.from(buttons.map((row) => row.map((b) => InlineKeyboard.url(b.text, b.url)))) }
+            : {}),
+        })
     : async () => undefined;
   const service = new HouseService(store, send, edit);
 
@@ -293,11 +315,28 @@ export function createBotApp({ store, botToken, siteUrl, timezone, sendMessages 
   // ---- Lettura ----
 
   // "attivit" intercetta anche "/attività": Telegram non considera la "à" parte del comando.
-  bot.command(["attivita", "attivit", "stats", "lista"], async (ctx) => {
+  bot.command(["attivita", "attivit", "lista"], async (ctx) => {
     const resolved = await resolveHouse(ctx);
     if (resolved) {
       await showTasks(ctx, resolved);
     }
+  });
+
+  bot.command("stats", async (ctx) => {
+    const resolved = await resolveHouse(ctx);
+    if (!resolved) {
+      return;
+    }
+    const arg = (typeof ctx.match === "string" ? ctx.match : "").trim().toLowerCase();
+    const period: StatsPeriod =
+      arg === "30" || arg === "30g" || arg === "30d" || arg === "mese"
+        ? "30d"
+        : arg === "tutto" || arg === "all" || arg === "sempre"
+          ? "all"
+          : "7d";
+    const stats = await computeSinglePeriodStats(store, resolved.house.id, period);
+    const photo = await renderStatsChartPng(resolved.house.name, stats);
+    await safeSendPhoto(sendPhoto, resolved.house.chatId, photo, buildStatsCaption(stats), statsMoreButtons(siteUrl));
   });
 
   bot.command("log", async (ctx) => {
@@ -652,7 +691,7 @@ export function createBotApp({ store, botToken, siteUrl, timezone, sendMessages 
     }
   });
 
-  return { bot, service, send };
+  return { bot, service, send, sendPhoto };
 }
 
 /** Divide "a | b | c | silenzioso" in campi, estraendo l'eventuale flag finale "silenzioso". */

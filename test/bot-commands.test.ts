@@ -6,18 +6,18 @@ import { createTestStore } from "./helpers.js";
 /** Bot con le chiamate a Telegram intercettate: registra cosa invierebbe nel gruppo. */
 async function setup() {
   const { store } = createTestStore();
-  const { bot } = createBotApp({ store, botToken: "1:test", timezone: "Europe/Rome" });
+  const { bot } = createBotApp({ store, botToken: "1:test", siteUrl: "https://shame.test", timezone: "Europe/Rome" });
   bot.botInfo = {
     id: 999, is_bot: true, first_name: "ShameBot", username: "vergognati_bot",
     can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false,
     can_connect_to_business: false, has_main_web_app: false,
   } as typeof bot.botInfo;
 
-  const out: Array<{ method: string; text?: string; markup?: unknown; entities?: unknown }> = [];
+  const out: Array<{ method: string; text?: string; caption?: string; markup?: unknown; entities?: unknown }> = [];
   let nextMessageId = 100;
   bot.api.config.use(async (_prev, method, payload) => {
-    const p = payload as { text?: string; reply_markup?: unknown; entities?: unknown };
-    out.push({ method, text: p.text, markup: p.reply_markup, entities: p.entities });
+    const p = payload as { text?: string; caption?: string; reply_markup?: unknown; entities?: unknown };
+    out.push({ method, text: p.text, caption: p.caption, markup: p.reply_markup, entities: p.entities });
     return { ok: true, result: { message_id: nextMessageId++, date: 0, chat: { id: -100, type: "group" } } } as never;
   });
 
@@ -87,5 +87,27 @@ describe("Comandi /fuori e /rientro", () => {
     out.length = 0;
     await say(1, "Luca", "/rientro");
     expect(out.find((call) => call.method === "sendMessage")?.text).toBe("Nessuno è fuori casa.");
+  });
+});
+
+describe("Comando /stats", () => {
+  it("/stats invia la foto del grafico con didascalia e pulsante Scopri di piu'", async () => {
+    const { out, say } = await setup();
+    await say(1, "Luca", "/start");
+    await say(1, "Luca", "/nuova Bagno | 1 settimana | importante");
+    await say(1, "Luca", "/fatto 1");
+    out.length = 0;
+
+    await say(1, "Luca", "/stats");
+    const photoCall = out.find((call) => call.method === "sendPhoto");
+    expect(photoCall).toBeTruthy();
+    expect(photoCall?.caption).toContain("Ultimi 7 giorni");
+    expect(photoCall?.caption).toContain("1 fatta");
+    expect(JSON.stringify(photoCall?.markup)).toContain("Scopri di più");
+    expect(JSON.stringify(photoCall?.markup)).toContain("https://shame.test/#stats");
+
+    out.length = 0;
+    await say(1, "Luca", "/stats 30");
+    expect(out.find((call) => call.method === "sendPhoto")?.caption).toContain("Ultimi 30 giorni");
   });
 });

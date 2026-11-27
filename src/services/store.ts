@@ -1,6 +1,7 @@
 import type {
   Absence,
   AbsenceStatus,
+  DoneLogEvent,
   TurnSwap,
   TurnSwapKind,
   TurnSwapStatus,
@@ -20,6 +21,7 @@ import type {
   TaskSeverity,
   TaskWithHouse,
   WebLoginRequest,
+  WeeklySummarySettings,
 } from "../types/domain.js";
 import type { Db, SqlParam, SqlRow } from "./db.js";
 import { describeTaskChanges } from "../utils/tasks.js";
@@ -61,6 +63,14 @@ export const digestDefaults: Record<DigestKind, Omit<DigestSettings, "kind" | "l
 };
 
 export type DigestUpdate = Partial<Pick<DigestSettings, "enabled" | "time" | "intro" | "skipIfEmpty">>;
+
+export const weeklySummaryDefaults: Omit<WeeklySummarySettings, "lastSentDate"> = {
+  enabled: true,
+  weekday: 0,
+  time: "20:00",
+};
+
+export type WeeklySummaryUpdate = Partial<Pick<WeeklySummarySettings, "enabled" | "weekday" | "time">>;
 
 export type HouseSetup = {
   house: House;
@@ -458,7 +468,8 @@ export class HouseStore {
 
   /**
    * Centro di comando: sposta la scadenza delle attivita' indicate di `shiftMs` (negativo = anticipa).
-   * Per le attivita' a turni personalizzati si spostano tutti i turni aperti. I promemoria gia' inviati
+   * Per le attivita' a turni personalizzati si spostano tutti i turni aperti. Gli avvisi gia' nel
+   * passato (<= now) vengono segnati come gestiti cosi' non partono notifiche immediate; quelli futuri
    * ripartono da zero. Restituisce le attivita' aggiornate (ignora gli id che non sono della casa).
    */
   async shiftTaskDeadlines(houseId: number, userId: number, taskIds: number[], shiftMs: number, now: Date): Promise<Task[]> {
@@ -487,10 +498,12 @@ export class HouseStore {
           task.id,
         ]);
       }
+      const after = (await this.getTask(houseId, task.id)) as Task;
+      const flags = markPastNoticesHandled(task, after, now, this.timezone);
       await this.db.run(
-        `UPDATE tasks SET reminder_three_hours_sent_at = NULL, reminder_thirty_minutes_sent_at = NULL,
-           overdue_notice_sent_at = NULL, nudge_sent_at = NULL, updated_at = ? WHERE id = ?`,
-        [now.toISOString(), task.id],
+        `UPDATE tasks SET reminder_three_hours_sent_at = ?, reminder_thirty_minutes_sent_at = ?,
+           overdue_notice_sent_at = ?, nudge_sent_at = ?, updated_at = ? WHERE id = ?`,
+        [flags.three_hours, flags.thirty_minutes, flags.overdue, flags.nudge, now.toISOString(), task.id],
       );
       await this.addLog(houseId, userId, task.id, task.name, "updated", detail, now);
       shifted.push((await this.getTask(houseId, task.id)) as Task);
@@ -844,6 +857,7 @@ export class HouseStore {
     }
 
     const iso = completedAt.toISOString();
+    const dueAt = getDueAt(task);
     // Chiude il turno personalizzato corrente (chiunque l'abbia fatto) oppure passa il turno al prossimo.
     if (task.assignMode === "custom" && task.slotDueAt) {
       await this.db.run(
@@ -855,7 +869,7 @@ export class HouseStore {
     const tz = this.timezone;
     const nextDue = task.slotDueAt
       ? nextPeriod(periodAround(completedAt, task.intervalMs, tz), task.intervalMs, tz).end
-      : dueAfterCompletion(getDueAt(task), completedAt, task.intervalMs, tz);
+      : dueAfterCompletion(dueAt, completedAt, task.intervalMs, tz);
     const anchor = new Date(nextDue.getTime() - task.intervalMs).toISOString();
     await this.db.run(
       `UPDATE tasks
@@ -867,7 +881,11 @@ export class HouseStore {
        WHERE id = ? AND house_id = ?`,
       [anchor, userId, iso, taskId, houseId],
     );
-    await this.addLog(houseId, userId, taskId, task.name, "done", null, completedAt);
+    await this.addLog(houseId, userId, taskId, task.name, "done", null, completedAt, {
+      severity: task.severity,
+      dueAt,
+      assigneeId: task.assigneeId,
+    });
     return await this.getTask(houseId, taskId);
   }
 
@@ -931,12 +949,96 @@ export class HouseStore {
     kind: LogKind,
     detail: string | null = null,
     at: Date = new Date(),
-    snapshot: Pick<Task, "intervalMs" | "severity"> | null = null,
+    meta: { intervalMs?: number; severity?: TaskSeverity; dueAt?: Date; assigneeId?: number | null } | null = null,
   ): Promise<void> {
     await this.db.run(
-      `INSERT INTO house_log (house_id, user_id, task_id, task_name, kind, detail, created_at, task_interval_ms, task_severity)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [houseId, userId, taskId, taskName, kind, detail, at.toISOString(), snapshot?.intervalMs ?? null, snapshot?.severity ?? null],
+      `INSERT INTO house_log (house_id, user_id, task_id, task_name, kind, detail, created_at, task_interval_ms, task_severity, due_at, assignee_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        houseId,
+        userId,
+        taskId,
+        taskName,
+        kind,
+        detail,
+        at.toISOString(),
+        meta?.intervalMs ?? null,
+        meta?.severity ?? null,
+        meta?.dueAt ? meta.dueAt.toISOString() : null,
+        meta?.assigneeId ?? null,
+      ],
+    );
+  }
+
+  // ---- Statistiche e riepilogo settimanale ----
+
+  async listDoneEvents(houseId: number, since?: Date): Promise<DoneLogEvent[]> {
+    const whereSince = since ? " AND l.created_at >= ?" : "";
+    const params: SqlParam[] = since ? [houseId, since.toISOString()] : [houseId];
+    const rows = await this.db.all(
+      `SELECT l.id, l.user_id, COALESCE(u.display_name, 'Qualcuno') AS user_name, l.task_id, l.task_name,
+              l.created_at, l.due_at, l.assignee_id, a.display_name AS assignee_name, l.task_severity
+       FROM house_log l
+       LEFT JOIN users u ON u.id = l.user_id
+       LEFT JOIN users a ON a.id = l.assignee_id
+       WHERE l.house_id = ? AND l.kind = 'done'${whereSince}
+       ORDER BY l.created_at DESC, l.id DESC`,
+      params,
+    );
+    return rows.map((row) => ({
+      id: Number(row.id),
+      userId: row.user_id === null || row.user_id === undefined ? null : Number(row.user_id),
+      userName: String(row.user_name),
+      taskId: row.task_id === null || row.task_id === undefined ? null : Number(row.task_id),
+      taskName: String(row.task_name),
+      createdAt: String(row.created_at),
+      dueAt: nullableString(row.due_at),
+      assigneeId: row.assignee_id === null || row.assignee_id === undefined ? null : Number(row.assignee_id),
+      assigneeName: nullableString(row.assignee_name),
+      severity: nullableString(row.task_severity) as TaskSeverity | null,
+    }));
+  }
+
+  async listAbsencesForStats(houseId: number): Promise<Absence[]> {
+    const rows = await this.db.all(
+      `${absenceSelect} WHERE a.house_id = ? AND a.status IN ('active', 'ended') ORDER BY a.starts_at`,
+      [houseId],
+    );
+    return rows.map(mapAbsence);
+  }
+
+  async getWeeklySummary(houseId: number): Promise<WeeklySummarySettings> {
+    const row = await this.db.first("SELECT * FROM house_weekly_summary WHERE house_id = ?", [houseId]);
+    return row
+      ? {
+          enabled: Number(row.enabled) === 1,
+          weekday: Number(row.weekday),
+          time: String(row.send_time),
+          lastSentDate: nullableString(row.last_sent_date),
+        }
+      : { ...weeklySummaryDefaults, lastSentDate: null };
+  }
+
+  async updateWeeklySummary(houseId: number, update: WeeklySummaryUpdate): Promise<WeeklySummarySettings> {
+    const current = await this.getWeeklySummary(houseId);
+    const next = { ...current, ...update };
+    await this.upsertWeeklySummary(houseId, next);
+    return next;
+  }
+
+  async markWeeklySummaryHandled(houseId: number, localDate: string): Promise<void> {
+    const current = await this.getWeeklySummary(houseId);
+    await this.upsertWeeklySummary(houseId, { ...current, lastSentDate: localDate });
+  }
+
+  private async upsertWeeklySummary(houseId: number, settings: WeeklySummarySettings): Promise<void> {
+    await this.db.run(
+      `INSERT INTO house_weekly_summary (house_id, enabled, weekday, send_time, last_sent_date, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (house_id) DO UPDATE SET
+         enabled = excluded.enabled, weekday = excluded.weekday, send_time = excluded.send_time,
+         last_sent_date = excluded.last_sent_date, updated_at = excluded.updated_at`,
+      [houseId, settings.enabled ? 1 : 0, settings.weekday, settings.time, settings.lastSentDate, new Date().toISOString()],
     );
   }
 
@@ -1319,6 +1421,24 @@ function rescheduleNoticeFlags(before: Task, after: Task, now: Date, timezone: s
     // Gia' dovuto prima della modifica: resta com'era (inviato o in attesa dello scheduler).
     // Diventato dovuto per colpa della modifica: lo segniamo come gestito.
     result[stage.key] = wasAlreadyDue ? sent[stage.key] : (sent[stage.key] ?? now.toISOString());
+  }
+  return result;
+}
+
+/** Segna come gia' gestiti tutti gli avvisi gia' nel passato (<= now); quelli futuri ripartono da zero. */
+function markPastNoticesHandled(before: Task, after: Task, now: Date, timezone: string): NoticeFlags {
+  const sent: NoticeFlags = {
+    three_hours: before.reminderThreeHoursSentAt,
+    thirty_minutes: before.reminderThirtyMinutesSentAt,
+    overdue: before.overdueNoticeSentAt,
+    nudge: before.nudgeSentAt,
+  };
+  const iso = now.toISOString();
+  const result: NoticeFlags = { three_hours: null, thirty_minutes: null, overdue: null, nudge: null };
+  for (const stage of buildNoticeStages(after, timezone)) {
+    if (stage.at.getTime() <= now.getTime()) {
+      result[stage.key] = sent[stage.key] ?? iso;
+    }
   }
   return result;
 }

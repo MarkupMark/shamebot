@@ -1,7 +1,7 @@
 import { webhookCallback } from "grammy";
-import { assignModeValues, digestKindValues, slotKindValues } from "./types/domain.js";
-import type { DigestKind } from "./types/domain.js";
-import type { DigestUpdate } from "./services/store.js";
+import { assignModeValues, digestKindValues, slotKindValues, statsPeriodValues } from "./types/domain.js";
+import type { DigestKind, StatsPeriod } from "./types/domain.js";
+import type { DigestUpdate, WeeklySummaryUpdate } from "./services/store.js";
 import type { AppUser, AssignMode, House, SlotKind, Task, TaskSeverity, TaskSlot } from "./types/domain.js";
 import type { AssignmentInput } from "./services/store.js";
 import { createBotApp, registerBotCommands } from "./bot/handlers.js";
@@ -10,6 +10,9 @@ import { HouseStore, sessionTtlSeconds } from "./services/store.js";
 import { runDueChecks } from "./services/scheduler.js";
 import { plainText } from "./utils/mention.js";
 import { composeDigest, defaultDigestIntro, runDigests } from "./services/digest.js";
+import { runWeeklySummaries } from "./services/weekly-summary.js";
+import { computeHouseStats, computeSinglePeriodStats } from "./services/stats.js";
+import { renderStatsChartPng } from "./services/chart-png.js";
 import { defaultInsults, maxInsultLength, maxInsultsPerSeverity } from "./services/insults.js";
 import { getDueAt } from "./services/policy.js";
 import { verifyTelegramMiniAppInitData } from "./services/web-auth.js";
@@ -126,10 +129,13 @@ export default {
       return;
     }
 
-    const { store, send } = createRuntime(env, env.SITE_URL?.trim() || "");
+    const siteUrl = env.SITE_URL?.trim() || "";
+    const { store, send, sendPhoto } = createRuntime(env, siteUrl);
     const now = new Date();
+    const tz = timezoneOf(env);
     ctx.waitUntil(runDueChecks(store, send, now));
-    ctx.waitUntil(runDigests(store, send, now, timezoneOf(env)));
+    ctx.waitUntil(runDigests(store, send, now, tz));
+    ctx.waitUntil(runWeeklySummaries(store, sendPhoto, now, tz, siteUrl));
     ctx.waitUntil(store.pruneExpired());
   },
 };
@@ -279,10 +285,28 @@ async function routeApi(request: Request, env: WorkerEnv, url: URL, siteUrl: str
           await store.updateDigest(house.id, kind, update);
         }
       }
+      if (body.weeklySummary !== undefined) {
+        await store.updateWeeklySummary(house.id, parseWeeklySummaryUpdate(body.weeklySummary));
+      }
       return jsonResponse(await buildHousePayload(store, (await store.getHouse(house.id)) as House, user, timezoneOf(env)));
     }
 
     return methodNotAllowed(["GET", "PATCH"]);
+  }
+
+  if (rest === "stats/chart.png") {
+    if (method !== "GET") {
+      return methodNotAllowed(["GET"]);
+    }
+    const rawPeriod = url.searchParams.get("period") ?? "7d";
+    if (!statsPeriodValues.includes(rawPeriod as StatsPeriod)) {
+      throw new HttpError(400, "Periodo non valido.");
+    }
+    const stats = await computeSinglePeriodStats(store, house.id, rawPeriod as StatsPeriod);
+    const png = await renderStatsChartPng(house.name, stats);
+    return new Response(png as BodyInit, {
+      headers: { "content-type": "image/png", "cache-control": "no-store" },
+    });
   }
 
   if (rest === "tasks" && method === "POST") {
@@ -449,7 +473,7 @@ function timezoneOf(env: WorkerEnv): string {
 
 async function buildHousePayload(store: HouseStore, house: House, viewer: AppUser, timezone: string) {
   const now = new Date();
-  const [tasks, members, log, slots, digests, myInsults, insultCounts, absences, swaps] = await Promise.all([
+  const [tasks, members, log, slots, digests, myInsults, insultCounts, absences, swaps, weeklySummary, stats] = await Promise.all([
     store.listTasks(house.id),
     store.listMembers(house.id),
     store.listLog(house.id, 50),
@@ -459,6 +483,8 @@ async function buildHousePayload(store: HouseStore, house: House, viewer: AppUse
     store.countInsults(house.id),
     store.listOpenAbsences(house.id),
     store.listPendingSwaps(house.id),
+    store.getWeeklySummary(house.id),
+    computeHouseStats(store, house.id, now),
   ]);
   // In attesa di conferma conta gia' come in pausa: il tempo si ferma dalla richiesta.
   const away = new Set(absences.map((absence) => absence.userId));
@@ -512,6 +538,8 @@ async function buildHousePayload(store: HouseStore, house: House, viewer: AppUse
     members: members.map((member) => ({ id: member.userId, displayName: member.displayName, username: member.username })),
     log,
     digests: digestViews,
+    weeklySummary,
+    stats,
     // Solo gli insulti scritti da chi guarda: quelli degli altri restano segreti (se ne mostra solo il numero).
     insults: (["low", "medium", "high"] as const).map((severity) => ({
       severity,
@@ -711,6 +739,31 @@ function parseDigestUpdates(raw: unknown): Array<[DigestKind, DigestUpdate]> {
     updates.push([kind as DigestKind, update]);
   }
   return updates;
+}
+
+function parseWeeklySummaryUpdate(raw: unknown): WeeklySummaryUpdate {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new HttpError(400, "Impostazioni riepilogo settimanale non valide.");
+  }
+  const body = raw as Record<string, unknown>;
+  const update: WeeklySummaryUpdate = {};
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== "boolean") throw new HttpError(400, "Valore non valido per l'attivazione.");
+    update.enabled = body.enabled;
+  }
+  if (body.weekday !== undefined) {
+    if (typeof body.weekday !== "number" || !Number.isInteger(body.weekday) || body.weekday < 0 || body.weekday > 6) {
+      throw new HttpError(400, "Giorno non valido (0-6).");
+    }
+    update.weekday = body.weekday;
+  }
+  if (body.time !== undefined) {
+    if (typeof body.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time)) {
+      throw new HttpError(400, "Orario non valido (formato HH:MM).");
+    }
+    update.time = body.time;
+  }
+  return update;
 }
 
 function notifyOption(body: Record<string, unknown>): { notify?: boolean } {

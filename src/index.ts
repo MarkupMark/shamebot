@@ -11,13 +11,13 @@ async function main(): Promise<void> {
   }
 
   const store = new HouseStore(createSqliteDb(appConfig.databasePath), appConfig.defaultTimezone);
-  const { bot, send } = createBotApp({
+  const { bot, send, sendPhoto } = createBotApp({
     store,
     botToken: appConfig.botToken,
     siteUrl: appConfig.siteUrl,
     timezone: appConfig.defaultTimezone,
   });
-  const scheduler = new IntervalScheduler(store, send, appConfig.schedulerIntervalMs, appConfig.defaultTimezone);
+  const scheduler = new IntervalScheduler(store, send, appConfig.schedulerIntervalMs, appConfig.defaultTimezone, sendPhoto, appConfig.siteUrl);
 
   const shutdown = () => {
     scheduler.stop();

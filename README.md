@@ -60,12 +60,13 @@ e tiene un registro di chi ha fatto cosa. La "vergogna" e' solo interna alla cas
   medie e importanti: li vede solo lui. Quando un'attivita' scade, e al sollecito, il bot ne aggiunge uno a caso tra
   quelli scritti dagli **altri**, mai da chi lo riceve. Se nessuno ne ha scritti usa quelli predefiniti.
   `{nome}` diventa chi la doveva fare («ragazzi» se tocca a chiunque), `{attivita}` il nome dell'attivita'.
-- **Promemoria giornalieri.** ☀️ *Buongiorno* (cosa e' in ritardo, cosa scade oggi e cosa scade domani, poi
+- **Promemoria giornalieri e riepilogo settimanale.** ☀️ *Buongiorno* (cosa e' in ritardo, cosa scade oggi e cosa scade domani, poi
   "se vuoi fare altro oggi" con le prossime 3 attivita' in scadenza; predefinito alle 9:00, attivo) e 🌙 *Riepilogo serale* (cosa dovrai fare
   domani; predefinito alle 21:00, spento). Dalla scheda Messaggi del portale si accendono, si sceglie l'ora e si personalizza
   la frase iniziale: l'elenco sotto e' sempre automatico. Partono una volta al giorno e, se non c'e' niente da segnalare,
   di default non partono. Se sono tutti fuori casa non partono mai; se qualcuno e' fuori, le attivita' di "chiunque"
-  taggano solo chi e' rimasto in casa.
+  taggano solo chi e' rimasto in casa. In piu', 📊 *Riepilogo settimanale* (predefinito domenica alle 20:00, attivo) invia in chat
+  una foto del grafico degli ultimi 7 giorni con il pulsante "Scopri di piu'" verso la scheda *Bilancio* del portale.
 - **Registro.** Ogni attivita' fatta, creata, modificata o eliminata finisce nel log (`/log` o portale).
 - **Login al portale.** "Accedi con Telegram" mostra un codice di 6 cifre (valido 10 minuti): lo si invia al bot in
   chat privata (da solo o con `/login 123456`, anche dal telefono) e il sito entra da solo. Il link diretto al bot
@@ -84,6 +85,7 @@ e tiene un registro di chi ha fatto cosa. La "vergogna" e' solo interna alla cas
 | `/start` | Attiva la casa per questo gruppo |
 | `/attivita` | Le 5 attivita' piu' urgenti ("Mostra altre" per tutte) |
 | `/fatto [n]` | Segna come fatta (senza numero mostra i pulsanti). Nessun messaggio nel gruppo: resta nel `/log` |
+| `/stats [30\|tutto]` | Grafico a barre di chi ha fatto cosa e dei ritardi (ultimi 7 giorni, 30 giorni o da sempre) |
 | `/nuova nome \| frequenza \| gravita'` | Es. `/nuova Pulire il bagno \| 2 volte a settimana \| importante` |
 | `/modifica n \| nome \| frequenza \| gravita'` | `-` lascia invariato un campo |
 | `/elimina n` | Elimina un'attivita' |
@@ -108,9 +110,9 @@ Pagina unica su `/`: accesso con Telegram (automatico dentro la Mini App, altrim
 In cima c'e' **Prossime scadenze**: le attivita' raggruppate per scadenza (In ritardo, Oggi, Entro domenica,
 la settimana dopo, Entro fine mese, Piu' avanti, In pausa). Tutto cio' che sta nello stesso gruppo va fatto nella
 stessa finestra, in qualsiasi ordine; la barretta mostra quanto del periodo e' gia' passato. Con "Prima le mie" le tue
-stanno in cima a ogni gruppo. Sotto:
-elenco attivita' con "Fatto / Modifica / Elimina", registro, coinquilini e impostazione degli avvisi.
-Si vedono solo le case di cui si fa parte.
+stanno in cima a ogni gruppo. Le altre schede mostrano il **Bilancio** (grafico divergente ritardi/fatte per gravita' o
+puntualita', dettaglio per attivita' e ritardi del periodo), **Membri** (coinquilini e *Fuori casa*), **Messaggi**
+(promemoria, riepilogo settimanale, insulti segreti) e **Registro**. Si vedono solo le case di cui si fa parte.
 
 ## Attivita' preesistenti
 

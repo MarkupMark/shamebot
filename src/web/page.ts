@@ -159,7 +159,64 @@ const PAGE_TEMPLATE = `<!doctype html>
   .slot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; }
   .slot select, .slot input { width: 100%; min-width: 0; }
   .slot .slot-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-size: .78rem; color: var(--muted); }
-  @media (max-width: 420px) { .modes { grid-template-columns: 1fr; } }
+  @media (max-width: 420px) {
+    .modes { grid-template-columns: 1fr; }
+    nav { gap: 4px; }
+    nav button { padding: 8px 6px; font-size: .86rem; }
+  }
+
+  /* ---- Statistiche / Bilancio ---- */
+  .st-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+  .st-kpis { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .st-kpi { font-size: .8rem; font-weight: 600; padding: 4px 10px; border-radius: 99px; background: var(--bg); color: var(--text); }
+  .st-kpi.ok { background: rgba(47, 111, 94, .12); color: var(--ok); }
+  .st-kpi.late { background: rgba(192, 57, 43, .12); color: var(--late); }
+  .st-cols { display: grid; grid-template-columns: 92px 66px 2px 1fr; align-items: end; gap: 6px; font-size: .72rem; font-weight: 700; margin-top: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .st-cols .l { text-align: right; color: var(--late); white-space: nowrap; overflow: visible; }
+  .st-cols .r { display: flex; justify-content: space-between; color: var(--ok); padding-left: 4px; }
+  .st-cols .r span.mean { color: var(--muted); font-weight: 500; }
+  .st-chart { position: relative; }
+  .st-row { border-bottom: 1px solid var(--line); }
+  .st-row:last-child { border-bottom: 0; }
+  .st-line { display: grid; grid-template-columns: 92px 66px 2px 1fr; align-items: center; gap: 6px; padding: 9px 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .st-who { min-width: 0; font-size: .9rem; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-who small { display: block; font-size: .72rem; font-weight: 500; color: var(--warn); margin-top: 2px; }
+  .st-left { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; }
+  .st-lbar { height: 18px; border-radius: 5px; background: var(--late); min-width: 6px; }
+  .st-lnum { font-size: .78rem; font-weight: 700; color: var(--late); }
+  .st-axis { width: 2px; align-self: stretch; background: var(--line); margin: -2px 0; }
+  .st-right { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px; }
+  .st-mean { position: absolute; top: -10px; bottom: -10px; width: 0; border-left: 2px dashed rgba(47, 111, 94, .45); pointer-events: none; z-index: 1; }
+  .st-rbar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; position: relative; z-index: 2; }
+  .st-rbar i { display: block; height: 100%; }
+  .st-rbar i.high { background: #2f6f5e; }
+  .st-rbar i.medium { background: #5fb89f; }
+  .st-rbar i.low { background: #a8d8ca; }
+  .st-rbar i.ontime { background: var(--ok); }
+  .st-rbar i.latetime { background: var(--warn); }
+  .st-stub { width: 6px; height: 18px; border-radius: 3px; background: var(--line); position: relative; z-index: 2; }
+  .st-rnum { font-size: .82rem; font-weight: 700; white-space: nowrap; position: relative; z-index: 2; }
+  .st-delta { font-size: .74rem; font-weight: 600; margin-left: 3px; }
+  .st-delta.pos { color: var(--ok); }
+  .st-delta.neg { color: var(--late); }
+  .st-delta.eq { color: var(--muted); }
+  .st-detail { padding: 4px 0 10px 6px; font-size: .82rem; color: var(--muted); }
+  .st-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  .st-chip { font-size: .75rem; padding: 2px 8px; border-radius: 99px; background: var(--bg); color: var(--text); }
+  .st-chip.late { color: var(--late); }
+  .st-chip.ok { color: var(--ok); }
+  .st-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .75rem; color: var(--muted); }
+  .st-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .st-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .st-task-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .st-task-row:last-child { border-bottom: 0; }
+  .st-task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; font-size: .9rem; }
+  .st-task-who { font-size: .82rem; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .st-zero { opacity: .55; }
+  .st-preview { width: 100%; border-radius: 10px; border: 1px solid var(--line); margin-top: 8px; display: block; background: var(--bg); }
+  @media (max-width: 420px) {
+    .st-cols, .st-line { grid-template-columns: 74px 52px 2px 1fr; gap: 5px; }
+  }
 </style>
 </head>
 <body>
@@ -170,8 +227,19 @@ const PAGE_TEMPLATE = `<!doctype html>
   // Un solo filtro per tutto il portale: "Tutte" o "Prima le mie" (vale per Prossime scadenze e per la lista).
   var savedOrder = null, savedDlMine = null;
   try { savedOrder = localStorage.getItem("taskOrder"); savedDlMine = localStorage.getItem("dlMine"); } catch (e) {}
-  var state = { me: null, houseId: null, data: null, tab: "tasks", editing: null, adding: false, error: "",
-    mineFirst: savedOrder === "mine" || savedOrder === "mineany" || savedDlMine === "1", tlExpanded: false, weekExpanded: false, openTask: null, swapPicking: null, handoffPicking: null, digestDraft: {}, insultDraft: {}, insultSev: "high" };
+  function initialTab() {
+    var hash = (window.location.hash || "").toLowerCase();
+    var startParam = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.start_param) || "";
+    if (hash === "#stats" || hash === "#bilancio" || window.location.search.indexOf("tab=stats") >= 0 || startParam === "stats") return "stats";
+    return "tasks";
+  }
+  var state = { me: null, houseId: null, data: null, tab: initialTab(), editing: null, adding: false, error: "",
+    mineFirst: savedOrder === "mine" || savedOrder === "mineany" || savedDlMine === "1", tlExpanded: false, weekExpanded: false, openTask: null, swapPicking: null, handoffPicking: null, digestDraft: {}, weeklyDraft: null, insultDraft: {}, insultSev: "high",
+    statsPeriod: "7d", statsColor: "severity", openStatMember: null };
+  window.addEventListener("hashchange", function () {
+    var hash = (window.location.hash || "").toLowerCase();
+    if (hash === "#stats" || hash === "#bilancio") { state.tab = "stats"; render(); }
+  });
   var root = document.getElementById("root");
   var tg = window.Telegram && window.Telegram.WebApp;
   if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
@@ -1114,6 +1182,7 @@ const PAGE_TEMPLATE = `<!doctype html>
     return h("div", {},
       h("h2", {}, "Promemoria nel gruppo"),
       state.data.digests.map(digestCard),
+      weeklySummaryCard(),
       h("h2", {}, "I tuoi insulti segreti"),
       insultsCard(),
       h("h2", {}, "Avvisi sulle modifiche"),
@@ -1122,6 +1191,232 @@ const PAGE_TEMPLATE = `<!doctype html>
         h("p", { class: "muted" }, "E' il valore predefinito: puoi cambiarlo caso per caso quando salvi.")
       )
     );
+  }
+
+  // ---------- Riepilogo settimanale (foto grafico in chat) ----------
+  var WEEKDAY_NAMES = ["Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"];
+
+  function weeklySummaryCard() {
+    var ws = state.data.weeklySummary || { enabled: true, weekday: 0, time: "20:00" };
+    var draft = state.weeklyDraft;
+    if (!draft) {
+      draft = { enabled: ws.enabled, weekday: ws.weekday, time: ws.time, dirty: false };
+      state.weeklyDraft = draft;
+    }
+    var save = h("button", { class: "primary", onclick: function () {
+      api("PATCH", "/api/houses/" + state.houseId, {
+        weeklySummary: { enabled: draft.enabled, weekday: draft.weekday, time: draft.time }
+      }).then(function (data) {
+        state.weeklyDraft = null;
+        state.data = data; state.error = ""; render();
+      }).catch(fail);
+    } }, "Salva");
+
+    function refresh() {
+      save.disabled = !draft.dirty;
+      card.className = "card digest" + (draft.enabled ? "" : " off");
+    }
+    function change() { draft.dirty = true; refresh(); }
+
+    var toggle = h("input", { type: "checkbox", onchange: function (e) { draft.enabled = e.target.checked; change(); } });
+    toggle.checked = draft.enabled;
+    var daySel = h("select", { onchange: function (e) { draft.weekday = Number(e.target.value); change(); } });
+    WEEKDAY_NAMES.forEach(function (label, idx) {
+      var opt = h("option", { value: String(idx) }, label);
+      if (idx === draft.weekday) opt.selected = true;
+      daySel.appendChild(opt);
+    });
+    var time = h("input", { type: "time", value: draft.time, onchange: function (e) { if (e.target.value) { draft.time = e.target.value; change(); } } });
+    var previewImg = h("img", { class: "st-preview", alt: "Anteprima grafico settimanale", src: "/api/houses/" + state.houseId + "/stats/chart.png?period=7d" });
+
+    var card = h("div", { class: "card digest" },
+      h("div", { class: "digest-top" },
+        h("label", { class: "switch" }, toggle, h("span", {})),
+        h("div", { class: "title" }, "📊 Riepilogo settimanale"),
+        time
+      ),
+      h("div", { class: "digest-body" },
+        h("p", { class: "muted", style: "margin:6px 0 8px" }, "Invia nel gruppo una foto del grafico degli ultimi 7 giorni con il pulsante «Scopri di piu'»."),
+        h("div", { class: "row", style: "margin-bottom:6px" }, h("span", { class: "muted", style: "font-size:.85rem" }, "Giorno"), daySel),
+        h("div", { class: "bubble-label" }, "Anteprima immagine"),
+        previewImg
+      ),
+      h("div", { class: "row", style: "margin-top:10px" }, save)
+    );
+    refresh();
+    return card;
+  }
+
+  // ---------- Statistiche / Bilancio ----------
+  var STATS_PERIODS = [["7d", "7 giorni"], ["30d", "30 giorni"], ["all", "Tutto"]];
+  var STATS_TITLES = { "7d": "Ultimi 7 giorni", "30d": "Ultimi 30 giorni", all: "Da sempre" };
+
+  function viewStats() {
+    var allStats = state.data.stats;
+    if (!allStats) return h("div", { class: "card" }, h("p", { class: "muted" }, "Statistiche non disponibili."));
+    var st = allStats[state.statsPeriod] || allStats["7d"];
+
+    var periodSeg = h("div", { class: "seg", role: "tablist" });
+    STATS_PERIODS.forEach(function (p) {
+      periodSeg.appendChild(h("button", { class: state.statsPeriod === p[0] ? "on" : "", onclick: function () {
+        state.statsPeriod = p[0]; state.openStatMember = null; render();
+      } }, p[1]));
+    });
+
+    var colorSeg = h("div", { class: "seg", role: "tablist" });
+    [["severity", "Gravita'"], ["timeliness", "Puntualita'"]].forEach(function (c) {
+      colorSeg.appendChild(h("button", { class: state.statsColor === c[0] ? "on" : "", onclick: function () {
+        state.statsColor = c[0]; render();
+      } }, c[1]));
+    });
+
+    var maxLate = 3, maxDone = 4;
+    st.members.forEach(function (m) {
+      if (m.lateCount > maxLate) maxLate = m.lateCount;
+      if (m.done > maxDone) maxDone = m.done;
+    });
+    // Tieni spazio a destra nella colonna Fatte per il numero totale + delta (+3).
+    var barScale = 72;
+    var meanPct = st.avgDone > 0 ? Math.min(barScale, (st.avgDone / maxDone) * barScale) : 0;
+
+    var chartCard = h("div", { class: "card" },
+      h("div", { class: "dl-title" }, STATS_TITLES[state.statsPeriod]),
+      h("div", { class: "st-kpis" },
+        h("span", { class: "st-kpi ok" }, st.totalDone === 1 ? "1 fatta" : st.totalDone + " fatte"),
+        h("span", { class: "st-kpi" }, st.onTimeRate !== null ? st.onTimeRate + "% in tempo" : "— in tempo"),
+        h("span", { class: "st-kpi" + (st.totalLate > 0 ? " late" : "") }, st.totalLate === 1 ? "1 ritardo" : st.totalLate + " ritardi")
+      )
+    );
+
+    if (!st.members.length) {
+      chartCard.appendChild(h("p", { class: "muted", style: "margin-top:12px" }, "Nessun coinquilino ancora."));
+    } else {
+      chartCard.appendChild(h("div", { class: "st-cols" },
+        h("span", {}, ""),
+        h("span", { class: "l" }, "← Ritardi"),
+        h("span", {}, ""),
+        h("div", { class: "r" }, h("span", {}, "Fatte →"), st.avgDone > 0 ? h("span", { class: "mean" }, "media " + String(st.avgDone).replace(".", ",")) : null)
+      ));
+
+      var rowsWrap = h("div", { class: "st-chart" });
+      st.members.forEach(function (m) {
+        var open = state.openStatMember === m.userId;
+        var lPct = m.lateCount > 0 ? Math.max(12, Math.round((m.lateCount / maxLate) * 68)) : 0;
+        var rPct = m.done > 0 ? Math.max(4, Math.round((m.done / maxDone) * barScale)) : 0;
+
+        var rightBar;
+        if (m.done > 0) {
+          var segs = state.statsColor === "timeliness"
+            ? [[m.doneOnTime, "ontime"], [m.doneLate, "latetime"]]
+            : [[m.bySeverity.high, "high"], [m.bySeverity.medium, "medium"], [m.bySeverity.low, "low"]];
+          rightBar = h("div", { class: "st-rbar", style: "width:" + rPct + "%" },
+            segs.filter(function (s) { return s[0] > 0; }).map(function (s) {
+              return h("i", { class: s[1], style: "width:" + ((s[0] / m.done) * 100).toFixed(1) + "%" });
+            })
+          );
+        } else {
+          rightBar = h("div", { class: "st-stub" });
+        }
+
+        var deltaEl = null;
+        if (m.delta !== null) {
+          var dCls = m.delta > 0 ? "pos" : m.delta < 0 ? "neg" : "eq";
+          var dTxt = m.delta > 0 ? "+" + m.delta : m.delta < 0 ? String(m.delta) : "=";
+          deltaEl = h("span", { class: "st-delta " + dCls }, dTxt);
+        }
+
+        var row = h("div", { class: "st-row" },
+          h("div", { class: "st-line", role: "button", tabindex: "0", onclick: function () {
+            state.openStatMember = open ? null : m.userId; render();
+          } },
+            h("div", { class: "st-who" }, m.displayName, m.awayDays > 0 ? h("small", {}, "🧳 fuori " + m.awayDays + "g") : null),
+            h("div", { class: "st-left" },
+              m.lateCount > 0 ? h("span", { class: "st-lnum" }, String(m.lateCount)) : null,
+              m.lateCount > 0 ? h("div", { class: "st-lbar", style: "width:" + lPct + "%" }) : null
+            ),
+            h("div", { class: "st-axis" }),
+            h("div", { class: "st-right" },
+              meanPct > 0 ? h("div", { class: "st-mean", style: "left:" + meanPct.toFixed(1) + "%" }) : null,
+              rightBar,
+              h("span", { class: "st-rnum" }, String(m.done), deltaEl)
+            )
+          )
+        );
+
+        if (open) {
+          var chips = h("div", { class: "st-chips" },
+            h("span", { class: "st-chip ok" }, m.doneOnTime + " in tempo"),
+            m.doneLate > 0 ? h("span", { class: "st-chip late" }, m.doneLate + " fatte in ritardo") : null,
+            m.helpedOthers > 0 ? h("span", { class: "st-chip ok" }, "🤝 " + m.helpedOthers + " al posto di altri") : null,
+            m.lateCount > 0 ? h("span", { class: "st-chip late" }, "⚠️ " + m.lateCount + (m.lateCount === 1 ? " ritardo sui turni" : " ritardi sui turni")) : null
+          );
+          var taskSummary = m.tasks.length
+            ? m.tasks.map(function (t) { return t.taskName + " ×" + t.count + (t.late ? " (" + t.late + " in ritardo)" : ""); }).join(" · ")
+            : "Nessuna attivita' completata in questo periodo.";
+          row.appendChild(h("div", { class: "st-detail" }, chips, h("div", {}, taskSummary)));
+        }
+        rowsWrap.appendChild(row);
+      });
+      chartCard.appendChild(rowsWrap);
+
+      var legendItems = state.statsColor === "timeliness"
+        ? [["#c0392b", "Ritardi sui turni"], ["var(--ok)", "Fatte in tempo"], ["var(--warn)", "Fatte in ritardo"]]
+        : [["#c0392b", "Ritardi sui turni"], ["#2f6f5e", "Importanti"], ["#5fb89f", "Medie"], ["#a8d8ca", "Poco imp."]];
+      var legend = h("div", { class: "st-legend" },
+        legendItems.map(function (it) {
+          return h("span", {}, h("i", { class: "st-swatch", style: "background:" + it[0] }), it[1]);
+        })
+      );
+      if (st.avgDone > 0) {
+        legend.appendChild(h("span", {}, h("i", { style: "display:inline-block;width:2px;height:11px;border-left:2px dashed var(--ok)" }), "Media"));
+      }
+      chartCard.appendChild(legend);
+    }
+
+    var out = [
+      h("div", { class: "st-top" }, periodSeg, colorSeg),
+      chartCard
+    ];
+
+    if (st.byTask.length) {
+      var taskCard = h("div", { class: "card" }, h("div", { class: "dl-title", style: "margin-bottom:6px" }, "Chi fa cosa"));
+      st.byTask.forEach(function (row) {
+        taskCard.appendChild(h("div", { class: "st-task-row" },
+          h("div", { class: "st-task-head" },
+            h("span", {}, row.taskName),
+            h("span", { class: "tag " + row.severity }, SEVERITY[row.severity] + " · " + row.total)
+          ),
+          h("div", { class: "st-task-who" },
+            row.byMember.map(function (bm) {
+              return h("span", { class: bm.count === 0 ? "st-zero" : "" }, bm.displayName + " " + bm.count);
+            })
+          )
+        ));
+      });
+      out.push(taskCard);
+    }
+
+    if (st.lateItems.length) {
+      var lateCard = h("div", { class: "card" }, h("div", { class: "dl-title", style: "margin-bottom:6px" }, "Ritardi del periodo"));
+      st.lateItems.forEach(function (item) {
+        var who = item.open
+          ? "ancora da fare · ritardo di " + shortLeft(item.overdueMs) + (item.assigneeName ? " · tocca a " + item.assigneeName : "")
+          : "fatta con " + shortLeft(item.overdueMs) + " di ritardo" +
+            (item.assigneeName && item.completedByName && item.assigneeName !== item.completedByName
+              ? " · toccava a " + item.assigneeName + ", fatta da " + item.completedByName
+              : (item.completedByName ? " · " + item.completedByName : ""));
+        lateCard.appendChild(h("div", { class: "st-task-row" },
+          h("div", { class: "st-task-head" },
+            h("span", {}, (item.open ? "⚠️ " : "") + item.taskName),
+            h("span", { class: "tag " + item.severity }, SEVERITY[item.severity])
+          ),
+          h("div", { class: "muted", style: "font-size:.82rem;margin-top:2px" }, who)
+        ));
+      });
+      out.push(lateCard);
+    }
+
+    return h("div", {}, out);
   }
 
   function render() {
@@ -1143,7 +1438,7 @@ const PAGE_TEMPLATE = `<!doctype html>
     var header = h("div", { class: "row head" }, h("div", { class: "grow" }, h("h1", {}, state.data.house.name), h("div", { class: "muted" }, state.me.user.displayName)), side);
     if (state.me.houses.length > 1) {
       var select = h("select", { onchange: function (e) {
-        state.houseId = Number(e.target.value); state.data = null; state.editing = null; state.adding = false; state.digestDraft = {}; state.insultDraft = {};
+        state.houseId = Number(e.target.value); state.data = null; state.editing = null; state.adding = false; state.digestDraft = {}; state.weeklyDraft = null; state.insultDraft = {}; state.openStatMember = null;
         try { localStorage.setItem("house", String(state.houseId)); } catch (err) {}
         loadHouse();
       } });
@@ -1152,14 +1447,14 @@ const PAGE_TEMPLATE = `<!doctype html>
     }
 
     var tabs = h("nav", {});
-    [["tasks", "Attivita'"], ["members", "Membri"], ["messages", "Messaggi"]].forEach(function (t) {
+    [["tasks", "Attivita'"], ["stats", "Bilancio"], ["members", "Membri"], ["messages", "Messaggi"]].forEach(function (t) {
       tabs.appendChild(h("button", { class: state.tab === t[0] ? "active" : "", onclick: function () { state.tab = t[0]; render(); } }, t[1]));
     });
     // Il registro e' secondario: un pulsante piccolo in fondo alla barra (solo icona su telefono).
     tabs.appendChild(h("button", { class: "minor" + (state.tab === "log" ? " active" : ""), title: "Registro", "aria-label": "Registro",
       onclick: function () { state.tab = "log"; render(); } }, "🧾", h("span", { class: "lbl" }, " Registro")));
 
-    var view = state.tab === "members" ? viewMembers() : state.tab === "messages" ? viewMessages() : state.tab === "log" ? viewLog() : viewTasks();
+    var view = state.tab === "stats" ? viewStats() : state.tab === "members" ? viewMembers() : state.tab === "messages" ? viewMessages() : state.tab === "log" ? viewLog() : viewTasks();
     var parts = [header, viewAbsences(), viewSwaps(), tabs, state.error ? h("p", { class: "error" }, state.error) : null, view].filter(Boolean);
     root.replaceChildren.apply(root, parts);
   }

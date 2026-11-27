@@ -52,4 +52,15 @@ describe("portale", () => {
     expect(html).toContain('value: "1 mese"');
     expect(html).not.toContain('value: "30 giorni"');
   });
+
+  it("include la scheda Bilancio (grafico divergente, deep link #stats) e il riepilogo settimanale", () => {
+    expect(html).toContain('["stats", "Bilancio"]');
+    expect(html).toContain("function viewStats");
+    expect(html).toContain("← Ritardi");
+    expect(html).toContain("Fatte →");
+    expect(html).toContain("Chi fa cosa");
+    expect(html).toContain('"#stats"');
+    expect(html).toContain("function weeklySummaryCard");
+    expect(html).toContain("/stats/chart.png?period=7d");
+  });
 });

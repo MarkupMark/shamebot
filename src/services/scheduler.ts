@@ -1,7 +1,8 @@
 import { awayKey, type HouseStore } from "./store.js";
 import { getDueNotice } from "./policy.js";
-import { noticeMessage, safeSend, type SendToChat } from "./notify.js";
+import { noticeMessage, safeSend, type SendPhotoToChat, type SendToChat } from "./notify.js";
 import { runDigests } from "./digest.js";
+import { runWeeklySummaries } from "./weekly-summary.js";
 import { defaultInsults, fillInsult, randomPick, type Chooser } from "./insults.js";
 
 /**
@@ -66,6 +67,8 @@ export class IntervalScheduler {
     private readonly send: SendToChat,
     private readonly intervalMs: number,
     private readonly timezone: string = "Europe/Rome",
+    private readonly sendPhoto?: SendPhotoToChat,
+    private readonly siteUrl?: string,
   ) {}
 
   start(): void {
@@ -82,6 +85,9 @@ export class IntervalScheduler {
         const now = new Date();
         await runDueChecks(this.store, this.send, now);
         await runDigests(this.store, this.send, now, this.timezone);
+        if (this.sendPhoto) {
+          await runWeeklySummaries(this.store, this.sendPhoto, now, this.timezone, this.siteUrl);
+        }
       } catch (error) {
         console.error("Scheduler fallito:", error);
       } finally {
