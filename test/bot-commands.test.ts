@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Update } from "grammy/types";
 import { createBotApp } from "../src/bot/handlers.js";
 import { createTestStore } from "./helpers.js";
@@ -92,6 +92,8 @@ describe("Comandi /fuori e /rientro", () => {
 
 describe("Comando /stats", () => {
   it("/stats invia la foto del grafico con didascalia e pulsante Scopri di piu'", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-17T10:00:00.000Z") });
+    onTestFinished(() => void vi.useRealTimers());
     const { out, say } = await setup();
     await say(1, "Luca", "/start");
     await say(1, "Luca", "/nuova Bagno | 1 settimana | importante");

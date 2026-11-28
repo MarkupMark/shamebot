@@ -53,8 +53,14 @@ describe("portale", () => {
     expect(html).not.toContain('value: "30 giorni"');
   });
 
-  it("include la scheda Bilancio (grafico divergente, deep link #stats) e il riepilogo settimanale", () => {
-    expect(html).toContain('["stats", "Bilancio"]');
+  it("include la scheda Abitudini, Bilancio con punti abitudine e riepilogo weekend", () => {
+    expect(html).toContain('["tasks", "📋", "Attivita\'"]');
+    expect(html).toContain('["habits", "Abitudini", "Abitudini"]');
+    expect(html).toContain("function viewHabits");
+    expect(html).toContain("function weekendDigestCard");
+    expect(html).toContain("onhabit");
+    expect(html).toContain('["stats", "📊", "Bilancio"]');
+    expect(html).toContain('["members", "👥", "Membri"]');
     expect(html).toContain("function viewStats");
     expect(html).toContain("← Ritardi");
     expect(html).toContain("Fatte →");

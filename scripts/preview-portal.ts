@@ -16,10 +16,12 @@ import type { HouseStatsPayload, StatsPeriod } from "../src/types/domain.js";
 const port = Number(process.env.PORT ?? 8790);
 
 // Impostazioni dei promemoria: le modifiche dal portale restano in memoria finche' il server gira.
-const digests: Record<string, { enabled: boolean; time: string; intro: string | null; skipIfEmpty: boolean }> = {
-  morning: { enabled: true, time: "09:00", intro: null, skipIfEmpty: true },
-  evening: { enabled: false, time: "21:00", intro: null, skipIfEmpty: true },
-};
+let weekendDigest = { enabled: true, weekday: 6, time: "09:30", intro: null as string | null, skipIfEmpty: true };
+let habits: Array<{ id: number; taskId: number; weekday: number; band: "morning" | "afternoon" | "evening" }> = [
+  { id: 1, taskId: 1, weekday: 3, band: "evening" },
+  { id: 2, taskId: 6, weekday: 6, band: "morning" },
+  { id: 3, taskId: 3, weekday: 0, band: "afternoon" },
+];
 let weeklySummary = { enabled: true, weekday: 0, time: "20:00" };
 // I "tuoi" insulti; quelli degli altri coinquilini sono simulati solo come numero (sono segreti).
 const insults: Record<string, string[]> = { low: [], medium: ["{nome}, {attivita} ti aspetta da ore"], high: [] };
@@ -31,10 +33,9 @@ let absences: PreviewAbsence[] = [
 ];
 const insultsByOthers: Record<string, number> = { low: 0, medium: 2, high: 5 };
 
-const digestText = {
-  morning: { intro: "☀️ Buongiorno! Ecco cosa c'è da fare oggi", body: "In ritardo\n• Buttare l'umido · da 5h · 👤 Tu\n\nOggi\n• Lavatrice · entro le 21:00 · 👤 Anna\n\nSe vuoi fare altro oggi:\n• Pavimenti · entro dom 8\n• Pulire il bagno · entro mer 11 · 👤 Marco\n• Superfici cucina · entro gio 12" },
-  evening: { intro: "🌙 Ecco cosa dovrai fare domani", body: "Domani\n• Pavimenti · entro le 14:00" },
-};
+const weekendDigestDefaultIntro = "☀️ Buon weekend! Ecco cosa resta da fare";
+const weekendDigestBody =
+  "In ritardo\n• Buttare l'umido · da 5h · 👤 Tu\n\nOggi\n• Lavatrice · entro le 21:00 · 👤 Anna\n\nSe vuoi portarti avanti:\n• Pavimenti · entro dom 8\n• Pulire il bagno · entro mer 11 · 👤 Marco\n• Superfici cucina · entro gio 12";
 // Scambi di turno in attesa: Anna chiede a te di scambiarvi "Buttare l'umido".
 type PreviewSwap = { id: number; kind: "swap" | "handoff"; taskId: number; taskName: string; requesterId: number; requesterName: string; targetId: number; targetName: string };
 let swaps: PreviewSwap[] = [
@@ -53,16 +54,17 @@ function buildPreviewStats(iso: (ms: number) => string): HouseStatsPayload {
     period: "7d" as const,
     totalDone: 15,
     onTimeDone: 11,
+    onHabitDone: 6,
     lateDone: 4,
     openLateCount: 1,
     totalLate: 5,
     onTimeRate: 73,
     avgDone: 3.8,
     members: [
-      { userId: 2, displayName: "Anna", done: 9, doneOnTime: 8, doneLate: 1, bySeverity: { high: 4, medium: 3, low: 2 }, lateCount: 0, openLateCount: 0, helpedOthers: 2, delta: 3, awayDays: 0, tasks: [{ taskName: "Pulire il bagno", count: 3, late: 0, severity: "high" as const }, { taskName: "Buttare l'umido", count: 4, late: 1, severity: "high" as const }, { taskName: "Lavatrice", count: 2, late: 0, severity: "medium" as const }] },
-      { userId: 1, displayName: "Tu", done: 5, doneOnTime: 3, doneLate: 2, bySeverity: { high: 1, medium: 3, low: 1 }, lateCount: 2, openLateCount: 1, helpedOthers: 0, delta: -1, awayDays: 0, tasks: [{ taskName: "Pavimenti", count: 2, late: 1, severity: "medium" as const }, { taskName: "Pulizia cucina", count: 2, late: 1, severity: "medium" as const }, { taskName: "Vetri", count: 1, late: 0, severity: "low" as const }] },
-      { userId: 3, displayName: "Marco", done: 1, doneOnTime: 0, doneLate: 1, bySeverity: { high: 0, medium: 0, low: 1 }, lateCount: 0, openLateCount: 0, helpedOthers: 0, delta: 0, awayDays: 2, tasks: [{ taskName: "Superfici cucina", count: 1, late: 1, severity: "low" as const }] },
-      { userId: 4, displayName: "Giulia", done: 0, doneOnTime: 0, doneLate: 0, bySeverity: { high: 0, medium: 0, low: 0 }, lateCount: 3, openLateCount: 0, helpedOthers: 0, delta: -2, awayDays: 0, tasks: [] },
+      { userId: 2, displayName: "Anna", done: 9, doneOnTime: 8, doneOnHabit: 4, doneLate: 1, bySeverity: { high: 4, medium: 3, low: 2 }, lateCount: 0, openLateCount: 0, helpedOthers: 2, delta: 3, awayDays: 0, tasks: [{ taskName: "Pulire il bagno", count: 3, late: 0, severity: "high" as const }, { taskName: "Buttare l'umido", count: 4, late: 1, severity: "high" as const }, { taskName: "Lavatrice", count: 2, late: 0, severity: "medium" as const }] },
+      { userId: 1, displayName: "Tu", done: 5, doneOnTime: 3, doneOnHabit: 2, doneLate: 2, bySeverity: { high: 1, medium: 3, low: 1 }, lateCount: 2, openLateCount: 1, helpedOthers: 0, delta: -1, awayDays: 0, tasks: [{ taskName: "Pavimenti", count: 2, late: 1, severity: "medium" as const }, { taskName: "Pulizia cucina", count: 2, late: 1, severity: "medium" as const }, { taskName: "Vetri", count: 1, late: 0, severity: "low" as const }] },
+      { userId: 3, displayName: "Marco", done: 1, doneOnTime: 0, doneOnHabit: 0, doneLate: 1, bySeverity: { high: 0, medium: 0, low: 1 }, lateCount: 0, openLateCount: 0, helpedOthers: 0, delta: 0, awayDays: 2, tasks: [{ taskName: "Superfici cucina", count: 1, late: 1, severity: "low" as const }] },
+      { userId: 4, displayName: "Giulia", done: 0, doneOnTime: 0, doneOnHabit: 0, doneLate: 0, bySeverity: { high: 0, medium: 0, low: 0 }, lateCount: 3, openLateCount: 0, helpedOthers: 0, delta: -2, awayDays: 0, tasks: [] },
     ],
     byTask: [
       { taskName: "Buttare l'umido", severity: "high" as const, total: 4, byMember: [{ userId: 2, displayName: "Anna", count: 4 }, { userId: 1, displayName: "Tu", count: 0 }, { userId: 3, displayName: "Marco", count: 0 }, { userId: 4, displayName: "Giulia", count: 0 }] },
@@ -76,8 +78,8 @@ function buildPreviewStats(iso: (ms: number) => string): HouseStatsPayload {
   };
   return {
     "7d": s7,
-    "30d": { ...s7, period: "30d", totalDone: 42, onTimeDone: 35, lateDone: 7, totalLate: 8, onTimeRate: 83, avgDone: 10.5 },
-    all: { ...s7, period: "all", totalDone: 96, onTimeDone: 81, lateDone: 15, totalLate: 16, onTimeRate: 84, avgDone: 24 },
+    "30d": { ...s7, period: "30d", totalDone: 42, onTimeDone: 35, onHabitDone: 18, lateDone: 7, totalLate: 8, onTimeRate: 83, avgDone: 10.5 },
+    all: { ...s7, period: "all", totalDone: 96, onTimeDone: 81, onHabitDone: 41, lateDone: 15, totalLate: 16, onTimeRate: 84, avgDone: 24 },
   };
 }
 
@@ -99,13 +101,13 @@ function buildData() {
       { id: 3, displayName: "Marco", username: null },
       { id: 4, displayName: "Giulia", username: null },
     ],
-    digests: (["morning", "evening"] as const).map((kind) => ({
-      kind,
-      ...digests[kind],
-      defaultIntro: digestText[kind].intro,
-      preview: `${digests[kind].intro || digestText[kind].intro}\n\n${digestText[kind].body}`,
+    weekendDigest: {
+      ...weekendDigest,
+      defaultIntro: weekendDigestDefaultIntro,
+      preview: `${weekendDigest.intro || weekendDigestDefaultIntro}\n\n${weekendDigestBody}`,
       previewEmpty: false,
-    })),
+    },
+    habits,
     weeklySummary,
     stats: buildPreviewStats(iso),
     timezone: "Europe/Rome",
@@ -197,20 +199,32 @@ createServer((req, res) => {
       if (req.method !== "GET") console.log(`[anteprima] ${req.method} ${url} ${body}`);
       if (req.method === "PATCH" && url === "/api/houses/1") {
         const parsed = JSON.parse(body || "{}") as {
-          digests?: Record<string, Partial<(typeof digests)[string]>>;
+          weekendDigest?: Partial<typeof weekendDigest>;
           weeklySummary?: Partial<typeof weeklySummary>;
           insults?: Record<string, string[]>;
         };
         for (const [severity, messages] of Object.entries(parsed.insults ?? {})) {
           insults[severity] = messages.map((m) => m.trim()).filter(Boolean);
         }
-        for (const [kind, update] of Object.entries(parsed.digests ?? {})) {
-          if (digests[kind]) digests[kind] = { ...digests[kind], ...update, intro: update.intro?.trim() || null };
+        if (parsed.weekendDigest) {
+          weekendDigest = {
+            ...weekendDigest,
+            ...parsed.weekendDigest,
+            intro: parsed.weekendDigest.intro !== undefined ? (parsed.weekendDigest.intro?.trim() || null) : weekendDigest.intro,
+          };
         }
         if (parsed.weeklySummary) {
           weeklySummary = { ...weeklySummary, ...parsed.weeklySummary };
         }
         return res.end(JSON.stringify(buildData()));
+      }
+      if (req.method === "POST" && url === "/api/houses/1/habits/toggle") {
+        const parsed = JSON.parse(body || "{}") as { taskId: number; weekday: number; band: "morning" | "afternoon" | "evening" };
+        const idx = habits.findIndex((h) => h.taskId === parsed.taskId && h.weekday === parsed.weekday && h.band === parsed.band);
+        const added = idx < 0;
+        if (idx >= 0) habits.splice(idx, 1);
+        else habits.push({ id: Date.now(), taskId: parsed.taskId, weekday: parsed.weekday, band: parsed.band });
+        return res.end(JSON.stringify({ ok: true, added, habits }));
       }
       const swapReq = url.match(/^\/api\/houses\/1\/tasks\/(\d+)\/(swap|handoff)$/);
       const swapAct = url.match(/^\/api\/houses\/1\/swaps\/(\d+)\/(accept|reject|cancel)$/);

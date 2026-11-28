@@ -1,7 +1,7 @@
 import { webhookCallback } from "grammy";
-import { assignModeValues, digestKindValues, slotKindValues, statsPeriodValues } from "./types/domain.js";
-import type { DigestKind, StatsPeriod } from "./types/domain.js";
-import type { DigestUpdate, WeeklySummaryUpdate } from "./services/store.js";
+import { assignModeValues, habitBandValues, slotKindValues, statsPeriodValues } from "./types/domain.js";
+import type { HabitBand, StatsPeriod } from "./types/domain.js";
+import type { WeekendDigestUpdate, WeeklySummaryUpdate } from "./services/store.js";
 import type { AppUser, AssignMode, House, SlotKind, Task, TaskSeverity, TaskSlot } from "./types/domain.js";
 import type { AssignmentInput } from "./services/store.js";
 import { createBotApp, registerBotCommands } from "./bot/handlers.js";
@@ -9,7 +9,8 @@ import { createD1Db } from "./services/db.js";
 import { HouseStore, sessionTtlSeconds } from "./services/store.js";
 import { runDueChecks } from "./services/scheduler.js";
 import { plainText } from "./utils/mention.js";
-import { composeDigest, defaultDigestIntro, runDigests } from "./services/digest.js";
+import { composeWeekendDigest, defaultWeekendDigestIntro, runWeekendDigests } from "./services/digest.js";
+import { runHabitReminders } from "./services/habits.js";
 import { runWeeklySummaries } from "./services/weekly-summary.js";
 import { computeHouseStats, computeSinglePeriodStats } from "./services/stats.js";
 import { renderStatsChartPng } from "./services/chart-png.js";
@@ -134,7 +135,8 @@ export default {
     const now = new Date();
     const tz = timezoneOf(env);
     ctx.waitUntil(runDueChecks(store, send, now));
-    ctx.waitUntil(runDigests(store, send, now, tz));
+    ctx.waitUntil(runWeekendDigests(store, send, now, tz));
+    ctx.waitUntil(runHabitReminders(store, send, now, tz));
     ctx.waitUntil(runWeeklySummaries(store, sendPhoto, now, tz, siteUrl));
     ctx.waitUntil(store.pruneExpired());
   },
@@ -280,10 +282,8 @@ async function routeApi(request: Request, env: WorkerEnv, url: URL, siteUrl: str
           await store.setMyInsults(house.id, user.id, severity, messages);
         }
       }
-      if (body.digests !== undefined) {
-        for (const [kind, update] of parseDigestUpdates(body.digests)) {
-          await store.updateDigest(house.id, kind, update);
-        }
+      if (body.weekendDigest !== undefined) {
+        await store.updateWeekendDigest(house.id, parseWeekendDigestUpdate(body.weekendDigest));
       }
       if (body.weeklySummary !== undefined) {
         await store.updateWeeklySummary(house.id, parseWeeklySummaryUpdate(body.weeklySummary));
@@ -292,6 +292,34 @@ async function routeApi(request: Request, env: WorkerEnv, url: URL, siteUrl: str
     }
 
     return methodNotAllowed(["GET", "PATCH"]);
+  }
+
+  if (rest === "habits/toggle") {
+    if (method !== "POST") {
+      return methodNotAllowed(["POST"]);
+    }
+    const body = await readJsonObject(request);
+    const taskId = body.taskId;
+    const weekday = body.weekday;
+    const band = body.band;
+    if (typeof taskId !== "number" || !Number.isInteger(taskId) || taskId <= 0) {
+      throw new HttpError(400, "Attivita' non valida.");
+    }
+    if (typeof weekday !== "number" || !Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
+      throw new HttpError(400, "Giorno non valido (0-6).");
+    }
+    if (typeof band !== "string" || !habitBandValues.includes(band as HabitBand)) {
+      throw new HttpError(400, "Fascia oraria non valida.");
+    }
+    const result = await store.toggleHabit(house.id, user.id, taskId, weekday, band as HabitBand);
+    if (!result) {
+      throw new HttpError(404, "Attivita' non trovata");
+    }
+    return jsonResponse({
+      ok: true,
+      added: result.added,
+      habits: result.habits.map((h) => ({ id: h.id, taskId: h.taskId, weekday: h.weekday, band: h.band })),
+    });
   }
 
   if (rest === "stats/chart.png") {
@@ -473,12 +501,13 @@ function timezoneOf(env: WorkerEnv): string {
 
 async function buildHousePayload(store: HouseStore, house: House, viewer: AppUser, timezone: string) {
   const now = new Date();
-  const [tasks, members, log, slots, digests, myInsults, insultCounts, absences, swaps, weeklySummary, stats] = await Promise.all([
+  const [tasks, members, log, slots, weekendDigest, habits, myInsults, insultCounts, absences, swaps, weeklySummary, stats] = await Promise.all([
     store.listTasks(house.id),
     store.listMembers(house.id),
     store.listLog(house.id, 50),
     store.listOpenSlots(house.id),
-    store.getDigests(house.id),
+    store.getWeekendDigest(house.id),
+    store.listMyHabits(house.id, viewer.id),
     store.listMyInsults(house.id, viewer.id),
     store.countInsults(house.id),
     store.listOpenAbsences(house.id),
@@ -491,22 +520,7 @@ async function buildHousePayload(store: HouseStore, house: House, viewer: AppUse
   // Casa vuota: in pausa anche le attivita' di "chiunque".
   const empty = members.length > 0 && members.every((member) => away.has(member.userId));
 
-  const digestViews = await Promise.all(
-    digestKindValues.map(async (kind) => {
-      const settings = digests[kind];
-      const preview = await composeDigest(store, house, kind, settings, now, timezone);
-      return {
-        kind,
-        enabled: settings.enabled,
-        time: settings.time,
-        intro: settings.intro,
-        defaultIntro: defaultDigestIntro[kind],
-        skipIfEmpty: settings.skipIfEmpty,
-        preview: plainText(preview.text),
-        previewEmpty: preview.empty,
-      };
-    }),
-  );
+  const weekendPreview = await composeWeekendDigest(store, house, weekendDigest, now, timezone);
 
   return {
     house: { id: house.id, name: house.name, notifyChanges: house.notifyChanges },
@@ -537,7 +551,17 @@ async function buildHousePayload(store: HouseStore, house: House, viewer: AppUse
     })),
     members: members.map((member) => ({ id: member.userId, displayName: member.displayName, username: member.username })),
     log,
-    digests: digestViews,
+    weekendDigest: {
+      enabled: weekendDigest.enabled,
+      weekday: weekendDigest.weekday,
+      time: weekendDigest.time,
+      intro: weekendDigest.intro,
+      defaultIntro: defaultWeekendDigestIntro,
+      skipIfEmpty: weekendDigest.skipIfEmpty,
+      preview: plainText(weekendPreview.text),
+      previewEmpty: weekendPreview.empty,
+    },
+    habits: habits.map((h) => ({ id: h.id, taskId: h.taskId, weekday: h.weekday, band: h.band })),
     weeklySummary,
     stats,
     // Solo gli insulti scritti da chi guarda: quelli degli altri restano segreti (se ne mostra solo il numero).
@@ -700,45 +724,44 @@ function parseInsultUpdates(raw: unknown): Array<[TaskSeverity, string[]]> {
 
 const maxDigestIntroLength = 200;
 
-/** Valida { morning?: {...}, evening?: {...} } inviato dal portale. */
-function parseDigestUpdates(raw: unknown): Array<[DigestKind, DigestUpdate]> {
+/** Valida { enabled?, weekday?, time?, intro?, skipIfEmpty? } inviato dal portale. */
+function parseWeekendDigestUpdate(raw: unknown): WeekendDigestUpdate {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new HttpError(400, "Impostazioni promemoria non valide.");
+    throw new HttpError(400, "Impostazioni riepilogo weekend non valide.");
   }
 
-  const updates: Array<[DigestKind, DigestUpdate]> = [];
-  for (const [kind, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!digestKindValues.includes(kind as DigestKind) || !value || typeof value !== "object") {
-      throw new HttpError(400, "Impostazioni promemoria non valide.");
-    }
-    const body = value as Record<string, unknown>;
-    const update: DigestUpdate = {};
+  const body = raw as Record<string, unknown>;
+  const update: WeekendDigestUpdate = {};
 
-    if (body.enabled !== undefined) {
-      if (typeof body.enabled !== "boolean") throw new HttpError(400, "Valore non valido per l'attivazione.");
-      update.enabled = body.enabled;
-    }
-    if (body.skipIfEmpty !== undefined) {
-      if (typeof body.skipIfEmpty !== "boolean") throw new HttpError(400, "Valore non valido.");
-      update.skipIfEmpty = body.skipIfEmpty;
-    }
-    if (body.time !== undefined) {
-      if (typeof body.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time)) {
-        throw new HttpError(400, "Orario non valido (formato HH:MM).");
-      }
-      update.time = body.time;
-    }
-    if (body.intro !== undefined) {
-      if (body.intro !== null && typeof body.intro !== "string") throw new HttpError(400, "Testo non valido.");
-      const intro = typeof body.intro === "string" ? body.intro.trim() : "";
-      if (intro.length > maxDigestIntroLength) {
-        throw new HttpError(400, `Il testo puo' avere al massimo ${maxDigestIntroLength} caratteri.`);
-      }
-      update.intro = intro || null;
-    }
-    updates.push([kind as DigestKind, update]);
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== "boolean") throw new HttpError(400, "Valore non valido per l'attivazione.");
+    update.enabled = body.enabled;
   }
-  return updates;
+  if (body.weekday !== undefined) {
+    if (typeof body.weekday !== "number" || !Number.isInteger(body.weekday) || body.weekday < 0 || body.weekday > 6) {
+      throw new HttpError(400, "Giorno non valido (0-6).");
+    }
+    update.weekday = body.weekday;
+  }
+  if (body.skipIfEmpty !== undefined) {
+    if (typeof body.skipIfEmpty !== "boolean") throw new HttpError(400, "Valore non valido.");
+    update.skipIfEmpty = body.skipIfEmpty;
+  }
+  if (body.time !== undefined) {
+    if (typeof body.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time)) {
+      throw new HttpError(400, "Orario non valido (formato HH:MM).");
+    }
+    update.time = body.time;
+  }
+  if (body.intro !== undefined) {
+    if (body.intro !== null && typeof body.intro !== "string") throw new HttpError(400, "Testo non valido.");
+    const intro = typeof body.intro === "string" ? body.intro.trim() : "";
+    if (intro.length > maxDigestIntroLength) {
+      throw new HttpError(400, `Il testo puo' avere al massimo ${maxDigestIntroLength} caratteri.`);
+    }
+    update.intro = intro || null;
+  }
+  return update;
 }
 
 function parseWeeklySummaryUpdate(raw: unknown): WeeklySummaryUpdate {

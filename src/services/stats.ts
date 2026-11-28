@@ -67,6 +67,7 @@ export function computePeriodStats(
       displayName: member.displayName,
       done: 0,
       doneOnTime: 0,
+      doneOnHabit: 0,
       doneLate: 0,
       bySeverity: { high: 0, medium: 0, low: 0 },
       lateCount: 0,
@@ -97,6 +98,7 @@ export function computePeriodStats(
 
   let totalDone = 0;
   let onTimeDone = 0;
+  let onHabitDone = 0;
   let lateDone = 0;
   let openLateCount = 0;
   const lateItems: LateItem[] = [];
@@ -110,6 +112,7 @@ export function computePeriodStats(
       const sev: TaskSeverity = event.severity ?? (event.taskId !== null ? taskSeverityById.get(event.taskId) : undefined) ?? "medium";
       const dueMs = event.dueAt !== null ? new Date(event.dueAt).getTime() : null;
       const isLate = dueMs !== null && atMs > dueMs;
+      const isHabit = !isLate && Boolean(event.onHabit);
 
       totalDone += 1;
       if (isLate) {
@@ -125,6 +128,7 @@ export function computePeriodStats(
         });
       } else {
         onTimeDone += 1;
+        if (isHabit) onHabitDone += 1;
       }
 
       if (event.userId !== null) {
@@ -132,7 +136,10 @@ export function computePeriodStats(
         if (member) {
           member.done += 1;
           if (isLate) member.doneLate += 1;
-          else member.doneOnTime += 1;
+          else {
+            member.doneOnTime += 1;
+            if (isHabit) member.doneOnHabit += 1;
+          }
           member.bySeverity[sev] += 1;
           if (event.assigneeId !== null && event.assigneeId !== event.userId) {
             member.helpedOthers += 1;
@@ -218,6 +225,7 @@ export function computePeriodStats(
       displayName: member.displayName,
       done: member.done,
       doneOnTime: member.doneOnTime,
+      doneOnHabit: member.doneOnHabit,
       doneLate: member.doneLate,
       bySeverity: member.bySeverity,
       lateCount: member.lateCount,
@@ -268,6 +276,7 @@ export function computePeriodStats(
     period,
     totalDone,
     onTimeDone,
+    onHabitDone,
     lateDone,
     openLateCount,
     totalLate: lateDone + openLateCount,
@@ -319,6 +328,8 @@ export function buildStatsCaption(stats: PeriodStats): string {
   }
   const donePart = stats.totalDone === 1 ? "1 fatta" : `${stats.totalDone} fatte`;
   const ratePart = stats.onTimeRate !== null ? ` (${stats.onTimeRate}% in tempo)` : "";
+  const habitPart =
+    stats.onHabitDone > 0 ? ` · ⭐ ${stats.onHabitDone} ${stats.onHabitDone === 1 ? "abitudine" : "abitudini"}` : "";
   const latePart = stats.totalLate === 1 ? "1 ritardo" : `${stats.totalLate} ritardi`;
-  return `📊 ${title} · ${donePart}${ratePart} · ${latePart}`;
+  return `📊 ${title} · ${donePart}${ratePart}${habitPart} · ${latePart}`;
 }

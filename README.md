@@ -24,10 +24,8 @@ e tiene un registro di chi ha fatto cosa. La "vergogna" e' solo interna alla cas
   Le scadenze di prima di questo cambio restano com'erano fino al primo "Fatto".
   Una modifica non fa mai scattare un ritardo: se si cambia la frequenza si riparte dalla finestra in corso della
   nuova frequenza, accorciando mai oltre la vecchia scadenza, e chi era gia' in ritardo non riceve un secondo avviso.
-- **Promemoria nel gruppo.** Per le attivita' di uno o piu' giorni: "⏰ scade oggi" alle 9 dell'ultimo giorno, poi
-  l'avviso di scadenza la mattina dopo alle 9 (di notte il bot non scrive). Per quelle di poche ore: 3 ore e 30 minuti
-  prima e poi a scadenza. Per `medio` e `importante` c'e' un secondo sollecito dopo 2 giorni / 1 giorno di ritardo.
-  I messaggi citano chi ha fatto l'attivita' l'ultima volta.
+- **Promemoria nel gruppo e in privato.** Il gruppo resta silenzioso durante la settimana: niente avvisi mattutini o serali ogni giorno, ma un unico **riepilogo di inizio weekend** (predefinito sabato alle 9:30, personalizzabile dalla scheda Messaggi). Per le attivita' in scadenza oggi ("scade oggi" / "tra 3h"), il bot scrive solo **in privato** a chi tocca con il pulsante `✅ Fatto`. Nel gruppo arrivano solo i ritardi (+ solleciti con insulti) e il riepilogo settimanale.
+- **Abitudini settimanali (scheda Abitudini).** Dal portale ogni coinquilino sceglie su un calendario settimanale in quali giorni e fasce orarie (*Mattina* 8–13, *Pomeriggio* 13–18, *Sera* 18–24) preferisce svolgere le attivita'. All'inizio della fascia il bot invia un promemoria privato raggruppato con i pulsanti `✅ Fatto` (evitando il preavviso delle 9:00 se quel giorno hai gia' una fascia). Completare un'attivita' in tempo dentro la propria fascia assegna un **punto abitudine** (`⭐`), visibile nel grafico *Puntualita'* del *Bilancio* e nel riepilogo settimanale.
 - **Tag.** Quando un messaggio riguarda una persona (a chi tocca, promemoria, insulti, riepiloghi, scambi di turno)
   il bot la tagga, cosi' le arriva la notifica anche senza @username.
 - **Assegnazione.** Ogni attivita' puo' toccare a: *chiunque* (predefinito), *solo un utente*, *a turno*
@@ -60,12 +58,10 @@ e tiene un registro di chi ha fatto cosa. La "vergogna" e' solo interna alla cas
   medie e importanti: li vede solo lui. Quando un'attivita' scade, e al sollecito, il bot ne aggiunge uno a caso tra
   quelli scritti dagli **altri**, mai da chi lo riceve. Se nessuno ne ha scritti usa quelli predefiniti.
   `{nome}` diventa chi la doveva fare («ragazzi» se tocca a chiunque), `{attivita}` il nome dell'attivita'.
-- **Promemoria giornalieri e riepilogo settimanale.** ☀️ *Buongiorno* (cosa e' in ritardo, cosa scade oggi e cosa scade domani, poi
-  "se vuoi fare altro oggi" con le prossime 3 attivita' in scadenza; predefinito alle 9:00, attivo) e 🌙 *Riepilogo serale* (cosa dovrai fare
-  domani; predefinito alle 21:00, spento). Dalla scheda Messaggi del portale si accendono, si sceglie l'ora e si personalizza
-  la frase iniziale: l'elenco sotto e' sempre automatico. Partono una volta al giorno e, se non c'e' niente da segnalare,
-  di default non partono. Se sono tutti fuori casa non partono mai; se qualcuno e' fuori, le attivita' di "chiunque"
-  taggano solo chi e' rimasto in casa. In piu', 📊 *Riepilogo settimanale* (predefinito domenica alle 20:00, attivo) invia in chat
+- **Promemoria weekend e riepilogo settimanale.** ☀️ *Riepilogo di inizio weekend* (predefinito sabato alle 9:30, attivo):
+  cosa e' in ritardo, cosa scade nel weekend e fino a 3 attivita' aperte per portarsi avanti. Dalla scheda Messaggi del portale
+  si accende, si sceglie giorno, ora e frase iniziale. Se non c'e' niente da segnalare, di default non parte; se sono tutti
+  fuori casa non parte mai. In piu', 📊 *Riepilogo settimanale* (predefinito domenica alle 20:00, attivo) invia in chat
   una foto del grafico degli ultimi 7 giorni con il pulsante "Scopri di piu'" verso la scheda *Bilancio* del portale.
 - **Registro.** Ogni attivita' fatta, creata, modificata o eliminata finisce nel log (`/log` o portale).
 - **Login al portale.** "Accedi con Telegram" mostra un codice di 6 cifre (valido 10 minuti): lo si invia al bot in
@@ -110,9 +106,10 @@ Pagina unica su `/`: accesso con Telegram (automatico dentro la Mini App, altrim
 In cima c'e' **Prossime scadenze**: le attivita' raggruppate per scadenza (In ritardo, Oggi, Entro domenica,
 la settimana dopo, Entro fine mese, Piu' avanti, In pausa). Tutto cio' che sta nello stesso gruppo va fatto nella
 stessa finestra, in qualsiasi ordine; la barretta mostra quanto del periodo e' gia' passato. Con "Prima le mie" le tue
-stanno in cima a ogni gruppo. Le altre schede mostrano il **Bilancio** (grafico divergente ritardi/fatte per gravita' o
-puntualita', dettaglio per attivita' e ritardi del periodo), **Membri** (coinquilini e *Fuori casa*), **Messaggi**
-(promemoria, riepilogo settimanale, insulti segreti) e **Registro**. Si vedono solo le case di cui si fa parte.
+stanno in cima a ogni gruppo. Le altre schede mostrano le **Abitudini** (calendario settimanale per scegliere giorni
+e fasce orarie e ricevere promemoria privati), il **Bilancio** (grafico divergente ritardi/fatte per gravita' o puntualita' con
+i punti abitudine `⭐`, dettaglio per attivita' e ritardi del periodo), **Membri** (coinquilini e *Fuori casa*), **Messaggi**
+(riepilogo weekend, riepilogo settimanale, insulti segreti) e **Registro**. Si vedono solo le case di cui si fa parte.
 
 ## Attivita' preesistenti
 

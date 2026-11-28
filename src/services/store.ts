@@ -7,11 +7,12 @@ import type {
   TurnSwapStatus,
   MovedTask,
   AppUser,
-  DigestKind,
-  DigestSettings,
   AssignMode,
   SlotKind,
   TaskSlot,
+  HabitBand,
+  TaskHabit,
+  WeekendDigestSettings,
   House,
   HouseMember,
   LogEntry,
@@ -28,6 +29,7 @@ import { describeTaskChanges } from "../utils/tasks.js";
 import { buildNoticeStages, getDueAt } from "./policy.js";
 import { dueAfterCompletion, firstDueAt, nextPeriod, periodAround } from "./periods.js";
 import { endOfLocalDay } from "./digest.js";
+import { habitSlotAt } from "./habits.js";
 
 export type TelegramIdentity = {
   telegramId: number;
@@ -57,12 +59,15 @@ export type TaskUpdateInput = {
   assignment?: AssignmentInput;
 };
 
-export const digestDefaults: Record<DigestKind, Omit<DigestSettings, "kind" | "lastSentDate">> = {
-  morning: { enabled: true, time: "09:00", intro: null, skipIfEmpty: true },
-  evening: { enabled: false, time: "21:00", intro: null, skipIfEmpty: true },
+export const weekendDigestDefaults: Omit<WeekendDigestSettings, "lastSentDate"> = {
+  enabled: true,
+  weekday: 6,
+  time: "09:30",
+  intro: null,
+  skipIfEmpty: true,
 };
 
-export type DigestUpdate = Partial<Pick<DigestSettings, "enabled" | "time" | "intro" | "skipIfEmpty">>;
+export type WeekendDigestUpdate = Partial<Pick<WeekendDigestSettings, "enabled" | "weekday" | "time" | "intro" | "skipIfEmpty">>;
 
 export const weeklySummaryDefaults: Omit<WeeklySummarySettings, "lastSentDate"> = {
   enabled: true,
@@ -558,58 +563,166 @@ export class HouseStore {
     return rows.map((row) => String(row.text));
   }
 
-  // ---- Promemoria giornalieri ----
+  // ---- Riepilogo di inizio weekend ----
 
-  /** Impostazioni di buongiorno e serale, con i valori predefiniti dove la casa non ha scelto. */
-  async getDigests(houseId: number): Promise<Record<DigestKind, DigestSettings>> {
-    const rows = await this.db.all("SELECT * FROM house_digests WHERE house_id = ?", [houseId]);
-    const result = {} as Record<DigestKind, DigestSettings>;
-    for (const kind of ["morning", "evening"] as const) {
-      const row = rows.find((r) => r.kind === kind);
-      result[kind] = row
-        ? {
-            kind,
-            enabled: Number(row.enabled) === 1,
-            time: String(row.send_time),
-            intro: nullableString(row.intro),
-            skipIfEmpty: Number(row.skip_if_empty) === 1,
-            lastSentDate: nullableString(row.last_sent_date),
-          }
-        : { kind, ...digestDefaults[kind], lastSentDate: null };
-    }
-    return result;
+  /** Impostazioni del riepilogo unico di inizio weekend (default: sabato alle 09:30). */
+  async getWeekendDigest(houseId: number): Promise<WeekendDigestSettings> {
+    const row = await this.db.first("SELECT * FROM house_weekend_digest WHERE house_id = ?", [houseId]);
+    return row
+      ? {
+          enabled: Number(row.enabled) === 1,
+          weekday: Number(row.weekday),
+          time: String(row.send_time),
+          intro: nullableString(row.intro),
+          skipIfEmpty: Number(row.skip_if_empty) === 1,
+          lastSentDate: nullableString(row.last_sent_date),
+        }
+      : { ...weekendDigestDefaults, lastSentDate: null };
   }
 
-  async updateDigest(houseId: number, kind: DigestKind, update: DigestUpdate): Promise<DigestSettings> {
-    const current = (await this.getDigests(houseId))[kind];
+  async updateWeekendDigest(houseId: number, update: WeekendDigestUpdate): Promise<WeekendDigestSettings> {
+    const current = await this.getWeekendDigest(houseId);
     const next = { ...current, ...update };
-    await this.upsertDigest(houseId, next);
+    await this.upsertWeekendDigest(houseId, next);
     return next;
   }
 
   /** Segna il giorno locale come gestito (inviato o saltato perche' vuoto/in ritardo). */
-  async markDigestHandled(houseId: number, kind: DigestKind, localDate: string): Promise<void> {
-    const current = (await this.getDigests(houseId))[kind];
-    await this.upsertDigest(houseId, { ...current, lastSentDate: localDate });
+  async markWeekendDigestHandled(houseId: number, localDate: string): Promise<void> {
+    const current = await this.getWeekendDigest(houseId);
+    await this.upsertWeekendDigest(houseId, { ...current, lastSentDate: localDate });
   }
 
-  private async upsertDigest(houseId: number, settings: DigestSettings): Promise<void> {
+  private async upsertWeekendDigest(houseId: number, settings: WeekendDigestSettings): Promise<void> {
     await this.db.run(
-      `INSERT INTO house_digests (house_id, kind, enabled, send_time, intro, skip_if_empty, last_sent_date, updated_at)
+      `INSERT INTO house_weekend_digest (house_id, enabled, weekday, send_time, intro, skip_if_empty, last_sent_date, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (house_id, kind) DO UPDATE SET
-         enabled = excluded.enabled, send_time = excluded.send_time, intro = excluded.intro,
-         skip_if_empty = excluded.skip_if_empty, last_sent_date = excluded.last_sent_date, updated_at = excluded.updated_at`,
+       ON CONFLICT (house_id) DO UPDATE SET
+         enabled = excluded.enabled, weekday = excluded.weekday, send_time = excluded.send_time,
+         intro = excluded.intro, skip_if_empty = excluded.skip_if_empty, last_sent_date = excluded.last_sent_date,
+         updated_at = excluded.updated_at`,
       [
         houseId,
-        settings.kind,
         settings.enabled ? 1 : 0,
+        settings.weekday,
         settings.time,
         settings.intro,
         settings.skipIfEmpty ? 1 : 0,
         settings.lastSentDate,
         new Date().toISOString(),
       ],
+    );
+  }
+
+  // ---- Abitudini settimanali personali ----
+
+  async listMyHabits(houseId: number, userId: number): Promise<TaskHabit[]> {
+    const rows = await this.db.all(
+      "SELECT * FROM task_habits WHERE house_id = ? AND user_id = ? ORDER BY weekday, band, id",
+      [houseId, userId],
+    );
+    return rows.map((row) => ({
+      id: Number(row.id),
+      houseId: Number(row.house_id),
+      userId: Number(row.user_id),
+      taskId: Number(row.task_id),
+      weekday: Number(row.weekday),
+      band: String(row.band) as HabitBand,
+      lastRemindedDate: nullableString(row.last_reminded_date),
+    }));
+  }
+
+  async toggleHabit(
+    houseId: number,
+    userId: number,
+    taskId: number,
+    weekday: number,
+    band: HabitBand,
+    now: Date = new Date(),
+  ): Promise<{ added: boolean; habits: TaskHabit[] } | null> {
+    const task = await this.getTask(houseId, taskId);
+    if (!task) {
+      return null;
+    }
+    const existing = await this.db.first(
+      "SELECT id FROM task_habits WHERE house_id = ? AND user_id = ? AND task_id = ? AND weekday = ? AND band = ?",
+      [houseId, userId, taskId, weekday, band],
+    );
+    if (existing) {
+      await this.db.run("DELETE FROM task_habits WHERE id = ?", [Number(existing.id)]);
+    } else {
+      await this.db.run(
+        "INSERT INTO task_habits (house_id, user_id, task_id, weekday, band, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        [houseId, userId, taskId, weekday, band, now.toISOString()],
+      );
+    }
+    return { added: !existing, habits: await this.listMyHabits(houseId, userId) };
+  }
+
+  async hasHabitAt(houseId: number, userId: number, taskId: number, at: Date): Promise<boolean> {
+    const slot = habitSlotAt(at, this.timezone);
+    if (!slot) {
+      return false;
+    }
+    const row = await this.db.first(
+      "SELECT 1 AS ok FROM task_habits WHERE house_id = ? AND user_id = ? AND task_id = ? AND weekday = ? AND band = ? LIMIT 1",
+      [houseId, userId, taskId, slot.weekday, slot.band],
+    );
+    return Boolean(row);
+  }
+
+  async hasHabitOnWeekday(houseId: number, userId: number, taskId: number, weekday: number): Promise<boolean> {
+    const row = await this.db.first(
+      "SELECT 1 AS ok FROM task_habits WHERE house_id = ? AND user_id = ? AND task_id = ? AND weekday = ? LIMIT 1",
+      [houseId, userId, taskId, weekday],
+    );
+    return Boolean(row);
+  }
+
+  async listPendingHabitReminders(
+    weekday: number,
+    band: HabitBand,
+    localDate: string,
+  ): Promise<Array<{ habitId: number; userId: number; telegramId: number; house: House; task: Task }>> {
+    const rows = await this.db.all(
+      `SELECT th.id AS habit_id, th.user_id AS habit_user_id, hu.telegram_id AS habit_telegram_id,
+              ${taskColumns},
+              h.id AS h_id, h.name AS h_name, h.chat_id AS h_chat_id, h.notify_changes AS h_notify_changes,
+              h.created_by AS h_created_by, h.created_at AS h_created_at, h.updated_at AS h_updated_at
+       FROM task_habits th
+       JOIN users hu ON hu.id = th.user_id
+       JOIN tasks t ON t.id = th.task_id
+       JOIN houses h ON h.id = th.house_id AND h.id = t.house_id
+       ${taskJoins}
+       WHERE th.weekday = ? AND th.band = ? AND (th.last_reminded_date IS NULL OR th.last_reminded_date <> ?)
+       ORDER BY th.user_id, h.id, th.id`,
+      [weekday, band, localDate],
+    );
+    return rows.map((row) => ({
+      habitId: Number(row.habit_id),
+      userId: Number(row.habit_user_id),
+      telegramId: Number(row.habit_telegram_id),
+      house: {
+        id: Number(row.h_id),
+        name: String(row.h_name),
+        chatId: Number(row.h_chat_id),
+        notifyChanges: Number(row.h_notify_changes) === 1,
+        createdBy: row.h_created_by === null ? null : Number(row.h_created_by),
+        createdAt: String(row.h_created_at),
+        updatedAt: String(row.h_updated_at),
+      },
+      task: mapTask(row),
+    }));
+  }
+
+  async markHabitsReminded(habitIds: number[], localDate: string): Promise<void> {
+    if (habitIds.length === 0) {
+      return;
+    }
+    const placeholders = habitIds.map(() => "?").join(", ");
+    await this.db.run(
+      `UPDATE task_habits SET last_reminded_date = ? WHERE id IN (${placeholders})`,
+      [localDate, ...habitIds],
     );
   }
 
@@ -858,6 +971,7 @@ export class HouseStore {
 
     const iso = completedAt.toISOString();
     const dueAt = getDueAt(task);
+    const onHabit = completedAt.getTime() <= dueAt.getTime() && (await this.hasHabitAt(houseId, userId, taskId, completedAt));
     // Chiude il turno personalizzato corrente (chiunque l'abbia fatto) oppure passa il turno al prossimo.
     if (task.assignMode === "custom" && task.slotDueAt) {
       await this.db.run(
@@ -885,6 +999,7 @@ export class HouseStore {
       severity: task.severity,
       dueAt,
       assigneeId: task.assigneeId,
+      onHabit,
     });
     return await this.getTask(houseId, taskId);
   }
@@ -898,6 +1013,7 @@ export class HouseStore {
     // Righe storiche della v1 che puntano ancora all'attivita' (FK): vanno rimosse prima.
     await this.db.run("DELETE FROM task_completions WHERE task_id = ?", [taskId]);
     await this.db.run("DELETE FROM bonus_usages WHERE task_id = ?", [taskId]);
+    await this.db.run("DELETE FROM task_habits WHERE task_id = ?", [taskId]);
     await this.db.run("DELETE FROM task_slots WHERE task_id = ?", [taskId]);
     await this.db.run("DELETE FROM tasks WHERE id = ? AND house_id = ?", [taskId, houseId]);
     await this.addLog(houseId, userId, task.id, task.name, "deleted", null, new Date(), task);
@@ -949,11 +1065,11 @@ export class HouseStore {
     kind: LogKind,
     detail: string | null = null,
     at: Date = new Date(),
-    meta: { intervalMs?: number; severity?: TaskSeverity; dueAt?: Date; assigneeId?: number | null } | null = null,
+    meta: { intervalMs?: number; severity?: TaskSeverity; dueAt?: Date; assigneeId?: number | null; onHabit?: boolean } | null = null,
   ): Promise<void> {
     await this.db.run(
-      `INSERT INTO house_log (house_id, user_id, task_id, task_name, kind, detail, created_at, task_interval_ms, task_severity, due_at, assignee_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO house_log (house_id, user_id, task_id, task_name, kind, detail, created_at, task_interval_ms, task_severity, due_at, assignee_id, on_habit)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         houseId,
         userId,
@@ -966,6 +1082,7 @@ export class HouseStore {
         meta?.severity ?? null,
         meta?.dueAt ? meta.dueAt.toISOString() : null,
         meta?.assigneeId ?? null,
+        meta?.onHabit ? 1 : 0,
       ],
     );
   }
@@ -977,7 +1094,7 @@ export class HouseStore {
     const params: SqlParam[] = since ? [houseId, since.toISOString()] : [houseId];
     const rows = await this.db.all(
       `SELECT l.id, l.user_id, COALESCE(u.display_name, 'Qualcuno') AS user_name, l.task_id, l.task_name,
-              l.created_at, l.due_at, l.assignee_id, a.display_name AS assignee_name, l.task_severity
+              l.created_at, l.due_at, l.assignee_id, a.display_name AS assignee_name, l.task_severity, l.on_habit
        FROM house_log l
        LEFT JOIN users u ON u.id = l.user_id
        LEFT JOIN users a ON a.id = l.assignee_id
@@ -996,6 +1113,7 @@ export class HouseStore {
       assigneeId: row.assignee_id === null || row.assignee_id === undefined ? null : Number(row.assignee_id),
       assigneeName: nullableString(row.assignee_name),
       severity: nullableString(row.task_severity) as TaskSeverity | null,
+      onHabit: Number(row.on_habit ?? 0) === 1,
     }));
   }
 

@@ -46,6 +46,33 @@ export async function safeSend(send: SendToChat, chatId: number, text: string, b
   return (await sendAndGetId(send, chatId, text, buttons)) !== false;
 }
 
+/**
+ * Invia un messaggio in chat privata distinguendo gli errori permanenti (es. bot bloccato o chat mai avviata)
+ * da quelli temporanei, cosi' lo scheduler non ripete all'infinito un invio impossibile.
+ */
+export async function sendPrivate(
+  send: SendToChat,
+  chatId: number,
+  text: string,
+  buttons?: MessageButtons,
+): Promise<"sent" | "blocked" | "failed"> {
+  try {
+    await send(chatId, text, buttons);
+    return "sent";
+  } catch (error) {
+    const code = (error as { error_code?: unknown })?.error_code;
+    const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    const permanent =
+      code === 403 ||
+      message.includes("blocked") ||
+      message.includes("chat not found") ||
+      message.includes("bot can't initiate") ||
+      message.includes("user is deactivated");
+    console.error(`Invio privato Telegram fallito verso ${chatId}:`, error);
+    return permanent ? "blocked" : "failed";
+  }
+}
+
 export async function safeSendPhoto(
   sendPhoto: SendPhotoToChat,
   chatId: number,

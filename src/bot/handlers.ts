@@ -15,6 +15,7 @@ import {
 } from "../services/notify.js";
 import { buildStatsCaption, computeSinglePeriodStats } from "../services/stats.js";
 import { renderStatsChartPng } from "../services/chart-png.js";
+import { getDueAt } from "../services/policy.js";
 import { formatFrequencyShort, parseDurationInput } from "../utils/duration.js";
 import { severityFromItalian, severityToItalian } from "../utils/labels.js";
 import { parseTaskNumber, sortTasksByDueDate } from "../utils/tasks.js";
@@ -231,6 +232,12 @@ export function createBotApp({ store, botToken, siteUrl, timezone, sendMessages 
 
   async function handlePrivateStart(ctx: Context, user: AppUser): Promise<void> {
     const payload = typeof ctx.match === "string" ? ctx.match.trim() : "";
+    if (payload === "habits") {
+      await ctx.reply("✅ Promemoria privati attivi! Ti scriverò qui all'inizio delle tue fasce di abitudine.", {
+        reply_markup: buildMiniAppKeyboard(siteUrl),
+      });
+      return;
+    }
     if (payload.startsWith("login_")) {
       const request = await store.approveWebLoginRequest(payload.replace("login_", ""), identityOf(user), new Date());
       await replyLoginResult(ctx, request);
@@ -416,6 +423,53 @@ export function createBotApp({ store, botToken, siteUrl, timezone, sendMessages 
     await ctx.answerCallbackQuery({ text: task ? "✓" : "Attività non trovata" });
     if (task) {
       await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => undefined);
+    }
+  });
+
+  /** "✅ Fatto" da un promemoria in chat privata (abitudini o preavviso): rimuove solo il pulsante premuto. */
+  bot.callbackQuery(/^pdone:(\d+):(\d+)$/, async (ctx) => {
+    const houseId = Number(ctx.match[1]);
+    const taskId = Number(ctx.match[2]);
+    const user = await identify(ctx);
+    const house = user ? await store.getHouse(houseId) : null;
+    if (!user || !house || !(await store.isMember(house.id, user.id))) {
+      await ctx.answerCallbackQuery({ text: "Casa non trovata.", show_alert: true });
+      return;
+    }
+
+    const current = await store.getTask(house.id, taskId);
+    const now = new Date();
+    const earnedHabit =
+      Boolean(current) &&
+      now.getTime() <= getDueAt(current!).getTime() &&
+      (await store.hasHabitAt(house.id, user.id, taskId, now));
+
+    let task;
+    try {
+      task = await service.completeTask(house, user, taskId, now);
+    } catch (error) {
+      if (!(error instanceof TooEarlyError)) throw error;
+      await ctx.answerCallbackQuery({ text: error.message, show_alert: true });
+      return;
+    }
+
+    await ctx.answerCallbackQuery({
+      text: !task ? "Attività non trovata" : earnedHabit ? "✓ Fatto! ⭐ +1 abitudine" : "✓ Fatto!",
+    });
+    if (task) {
+      const msg = ctx.callbackQuery.message;
+      const existingRows = msg && "reply_markup" in msg ? msg.reply_markup?.inline_keyboard : undefined;
+      if (existingRows) {
+        const targetData = `pdone:${houseId}:${taskId}`;
+        const remaining = existingRows
+          .map((row) => row.filter((btn) => !("callback_data" in btn && btn.callback_data === targetData)))
+          .filter((row) => row.length > 0);
+        await ctx
+          .editMessageReplyMarkup({
+            reply_markup: remaining.length > 0 ? { inline_keyboard: remaining } : undefined,
+          })
+          .catch(() => undefined);
+      }
     }
   });
 

@@ -22,13 +22,24 @@ export type TaskSlot = {
   dueAt: string;
 };
 
-export const digestKindValues = ["morning", "evening"] as const;
-/** morning = "buongiorno", evening = "riepilogo serale". */
-export type DigestKind = (typeof digestKindValues)[number];
+export const habitBandValues = ["morning", "afternoon", "evening"] as const;
+/** Fascia oraria delle abitudini: Mattina (8-13), Pomeriggio (13-18), Sera (18-24). */
+export type HabitBand = (typeof habitBandValues)[number];
 
-export type DigestSettings = {
-  kind: DigestKind;
+export type TaskHabit = {
+  id: number;
+  houseId: number;
+  userId: number;
+  taskId: number;
+  weekday: number;
+  band: HabitBand;
+  lastRemindedDate: string | null;
+};
+
+export type WeekendDigestSettings = {
   enabled: boolean;
+  /** 0 = domenica .. 6 = sabato (default sabato). */
+  weekday: number;
   /** Ora locale "HH:MM" (fuso della casa, default Europe/Rome). */
   time: string;
   /** Frase iniziale personalizzata; null = testo predefinito. */
@@ -200,6 +211,7 @@ export type DoneLogEvent = {
   assigneeId: number | null;
   assigneeName: string | null;
   severity: TaskSeverity | null;
+  onHabit: boolean;
 };
 
 export type WeeklySummarySettings = {
@@ -223,6 +235,7 @@ export type MemberStats = {
   displayName: string;
   done: number;
   doneOnTime: number;
+  doneOnHabit: number;
   doneLate: number;
   bySeverity: Record<TaskSeverity, number>;
   /** Ritardi attribuiti a chi doveva fare il turno (completati in ritardo o ancora aperti). */
@@ -257,6 +270,7 @@ export type PeriodStats = {
   period: StatsPeriod;
   totalDone: number;
   onTimeDone: number;
+  onHabitDone: number;
   lateDone: number;
   openLateCount: number;
   totalLate: number;

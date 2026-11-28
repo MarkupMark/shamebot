@@ -190,25 +190,49 @@ describe("Pagina /contribuisci", () => {
   });
 });
 
-describe("Promemoria dal portale", () => {
-  it("restituisce le impostazioni con anteprima e le salva validandole", async () => {
+describe("Promemoria weekend e abitudini dal portale", () => {
+  it("restituisce le impostazioni weekend con anteprima e le salva validandole", async () => {
     const { lucaSession, house, call } = await setup();
     const initial = await call(lucaSession, "GET", `/api/houses/${house.id}`);
-    expect(initial.json.digests.map((d: { kind: string; enabled: boolean; time: string }) => [d.kind, d.enabled, d.time])).toEqual([
-      ["morning", true, "09:00"],
-      ["evening", false, "21:00"],
-    ]);
-    expect(initial.json.digests[0].preview).toContain("Buongiorno");
+    expect(initial.json.weekendDigest).toMatchObject({ enabled: true, weekday: 6, time: "09:30", skipIfEmpty: true });
+    expect(initial.json.weekendDigest.preview).toContain("Buon weekend");
+    expect(initial.json.habits).toEqual([]);
 
     const saved = await call(lucaSession, "PATCH", `/api/houses/${house.id}`, {
-      digests: { evening: { enabled: true, time: "22:15", intro: "  Notte!  " } },
+      weekendDigest: { enabled: true, weekday: 5, time: "18:15", intro: "  Buon venerdì!  " },
     });
     expect(saved.status).toBe(200);
-    expect(saved.json.digests[1]).toMatchObject({ enabled: true, time: "22:15", intro: "Notte!" });
-    expect(saved.json.digests[1].preview.startsWith("Notte!")).toBe(true);
+    expect(saved.json.weekendDigest).toMatchObject({ enabled: true, weekday: 5, time: "18:15", intro: "Buon venerdì!" });
+    expect(saved.json.weekendDigest.preview.startsWith("Buon venerdì!")).toBe(true);
 
-    expect((await call(lucaSession, "PATCH", `/api/houses/${house.id}`, { digests: { evening: { time: "25:00" } } })).status).toBe(400);
-    expect((await call(lucaSession, "PATCH", `/api/houses/${house.id}`, { digests: { pranzo: { enabled: true } } })).status).toBe(400);
+    expect((await call(lucaSession, "PATCH", `/api/houses/${house.id}`, { weekendDigest: { time: "25:00" } })).status).toBe(400);
+    expect((await call(lucaSession, "PATCH", `/api/houses/${house.id}`, { weekendDigest: { weekday: 9 } })).status).toBe(400);
+  });
+
+  it("aggiunge e rimuove fasce di abitudine con validazione", async () => {
+    const { store, luca, lucaSession, house, call } = await setup();
+    const base = `/api/houses/${house.id}`;
+    const created = await call(lucaSession, "POST", `${base}/tasks`, { name: "Bagno", interval: "1 settimana", notify: false });
+    const taskId = created.json.task.id as number;
+
+    expect((await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId, weekday: 7, band: "morning" })).status).toBe(400);
+    expect((await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId, weekday: 3, band: "night" })).status).toBe(400);
+    expect((await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId: 9999, weekday: 3, band: "evening" })).status).toBe(404);
+
+    const added = await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId, weekday: 3, band: "evening" });
+    expect(added.status).toBe(200);
+    expect(added.json.added).toBe(true);
+    expect(added.json.habits).toMatchObject([{ taskId, weekday: 3, band: "evening" }]);
+
+    const detail = await call(lucaSession, "GET", base);
+    expect(detail.json.habits).toMatchObject([{ taskId, weekday: 3, band: "evening" }]);
+
+    const removed = await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId, weekday: 3, band: "evening" });
+    expect(removed.status).toBe(200);
+    expect(removed.json.added).toBe(false);
+    expect(removed.json.habits).toEqual([]);
+    void store;
+    void luca;
   });
 });
 
@@ -258,6 +282,8 @@ describe("Fuori casa dal portale", () => {
 
 describe("Statistiche, grafico PNG e riepilogo settimanale dal portale", () => {
   it("restituisce stats, valida weeklySummary e serve il PNG del grafico", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-17T10:00:00.000Z") });
+    onTestFinished(() => void vi.useRealTimers());
     const { lucaSession, annaSession, house, luca, call } = await setup();
     const base = `/api/houses/${house.id}`;
     const created = await call(lucaSession, "POST", `${base}/tasks`, { name: "Bagno", interval: "1 settimana", severity: "importante", notify: false });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { anchorAtCreation, createTestStore, day, hour } from "./helpers.js";
-import { computeHouseStats, computeSinglePeriodStats } from "../src/services/stats.js";
+import { buildStatsCaption, computeHouseStats, computeSinglePeriodStats } from "../src/services/stats.js";
 
 describe("Statistiche della casa", () => {
   it("attribuisce il completamento a chi preme Fatto e il ritardo a chi toccava il turno", async () => {
@@ -123,5 +123,35 @@ describe("Statistiche della casa", () => {
     expect(lucaStats.lateCount).toBe(0);
     expect(stats.lateItems[0]?.open).toBe(true);
     expect(stats.lateItems[0]?.overdueMs).toBeGreaterThan(hour);
+  });
+
+  it("conta i punti abitudine (doneOnHabit / onHabitDone) solo quando fatte in tempo nella fascia scelta", async () => {
+    const { store, db } = createTestStore();
+    const luca = await store.upsertUser({ telegramId: 1, username: null, displayName: "Luca" });
+    const { house } = await store.getOrCreateHouse(-100, "Via Roma", luca.id);
+    await store.addMember(house.id, luca.id);
+
+    const t0 = new Date("2026-11-02T09:00:00.000Z"); // lunedi'
+    const bagno = await store.createTask(house.id, luca.id, "Bagno", 7 * day, "high", t0);
+    const vetri = await store.createTask(house.id, luca.id, "Vetri", 7 * day, "low", t0);
+    const umido = await store.createTask(house.id, luca.id, "Umido", day, "high", t0);
+    await anchorAtCreation(db);
+
+    // Mercoledi' sera (weekday=3, evening) per Bagno; Sabato mattina (weekday=6, morning) per Umido
+    await store.toggleHabit(house.id, luca.id, bagno.id, 3, "evening", t0);
+    await store.toggleHabit(house.id, luca.id, umido.id, 6, "morning", t0);
+
+    // Bagno fatto mercoledi' 4 nov alle 20:00 a Roma (19:00Z) -> nella fascia + in tempo => +1 abitudine
+    await store.completeTask(house.id, bagno.id, luca.id, new Date("2026-11-04T19:00:00.000Z"));
+    // Vetri fatto in tempo ma senza fascia => 0 abitudine
+    await store.completeTask(house.id, vetri.id, luca.id, new Date("2026-11-04T19:05:00.000Z"));
+    // Umido scaduto il 3 nov, fatto sabato mattina 7 nov nella fascia => in ritardo, niente punto abitudine
+    await store.completeTask(house.id, umido.id, luca.id, new Date("2026-11-07T09:00:00.000Z"));
+
+    const stats = await computeSinglePeriodStats(store, house.id, "7d", new Date("2026-11-07T12:00:00.000Z"));
+    expect(stats.onHabitDone).toBe(1);
+    expect(stats.members[0]?.doneOnHabit).toBe(1);
+    expect(stats.members[0]?.doneOnTime).toBe(2);
+    expect(buildStatsCaption(stats)).toContain("⭐ 1 abitudine");
   });
 });

@@ -3,7 +3,7 @@ import { plainText } from "../src/utils/mention.js";
 import { getDueAt } from "../src/services/policy.js";
 import { runDueChecks } from "../src/services/scheduler.js";
 import { AbsenceError, HouseService } from "../src/services/houses.js";
-import { composeDigest } from "../src/services/digest.js";
+import { composeWeekendDigest } from "../src/services/digest.js";
 import { anchorAtCreation, createTestStore, day, hour } from "./helpers.js";
 
 const tz = "Europe/Rome";
@@ -126,8 +126,8 @@ describe("Fuori casa", () => {
     await runDueChecks(store, async (_c, text) => void sent.push(plainText(text)), new Date("2026-11-03T10:00:00.000Z"), first);
     expect(sent.length).toBe(1);
     expect(sent[0]).toContain("Umido");
-    const evening = await composeDigest(store, house, "evening", { intro: "" }, new Date("2026-11-03T19:00:00.000Z"), tz);
-    expect(evening.text).not.toContain("Bagno");
+    const weekend = await composeWeekendDigest(store, house, { intro: "" }, new Date("2026-11-03T19:00:00.000Z"), tz);
+    expect(weekend.text).not.toContain("Bagno");
   });
 
   it("se confermano, le scadenze slittano a partire dalla richiesta (non dall'ok)", async () => {

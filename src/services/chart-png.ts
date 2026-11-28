@@ -327,6 +327,15 @@ export async function renderStatsChartPng(houseName: string, stats: PeriodStats)
       bg: C.pillNeutralBg,
       fg: C.text,
     },
+    ...(stats.onHabitDone > 0
+      ? [
+          {
+            text: stats.onHabitDone === 1 ? "1 in fascia" : `${stats.onHabitDone} in fascia`,
+            bg: C.pillOkBg,
+            fg: C.high,
+          },
+        ]
+      : []),
     {
       text: stats.totalLate === 1 ? "1 ritardo" : `${stats.totalLate} ritardi`,
       bg: stats.totalLate > 0 ? C.pillLateBg : C.pillNeutralBg,
@@ -414,9 +423,16 @@ export async function renderStatsChartPng(houseName: string, stats: PeriodStats)
     canvas.fillRect(innerLeft, rowTop + rowH - 1, innerRight - innerLeft, 1, C.grid);
 
     const name = canvas.fitText(fBold, member.displayName, nameMaxW);
-    if (member.awayDays > 0) {
+    if (member.awayDays > 0 || member.doneOnHabit > 0) {
       canvas.drawText(fBold, name, innerLeft, rowTop + 26, C.text);
-      canvas.drawText(fSmall, `fuori ${member.awayDays}g`, innerLeft, rowTop + 44, C.warn);
+      if (member.awayDays > 0 && member.doneOnHabit > 0) {
+        const awayW = canvas.drawText(fSmall, `fuori ${member.awayDays}g`, innerLeft, rowTop + 44, C.warn);
+        canvas.drawText(fSmall, ` · ${member.doneOnHabit} in fascia`, innerLeft + awayW, rowTop + 44, C.high);
+      } else if (member.awayDays > 0) {
+        canvas.drawText(fSmall, `fuori ${member.awayDays}g`, innerLeft, rowTop + 44, C.warn);
+      } else {
+        canvas.drawText(fSmall, `${member.doneOnHabit} in fascia`, innerLeft, rowTop + 44, C.high);
+      }
     } else {
       canvas.drawText(fBold, name, innerLeft, rowTop + 34, C.text);
     }

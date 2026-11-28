@@ -45,7 +45,7 @@ const PAGE_TEMPLATE = `<!doctype html>
   .login-code { font-size: 32px; font-weight: 700; letter-spacing: 6px; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; user-select: all; }
   input[type=text] { width: 100%; }
   input[type=number] { width: 80px; }
-  nav { display: flex; gap: 6px; margin: 12px 0; }
+  nav { display: flex; gap: 6px; margin: 12px 0; overflow-x: auto; }
   nav button { flex: 1; }
   nav button.minor { flex: 0 0 auto; background: transparent; color: var(--muted); font-size: .85rem; padding: 9px 10px; }
   nav button.minor.active { background: var(--card); color: var(--text); border-color: var(--line); }
@@ -162,8 +162,24 @@ const PAGE_TEMPLATE = `<!doctype html>
   @media (max-width: 420px) {
     .modes { grid-template-columns: 1fr; }
     nav { gap: 4px; }
-    nav button { padding: 8px 6px; font-size: .86rem; }
+    nav button { padding: 8px 5px; font-size: .78rem; white-space: nowrap; }
   }
+
+  /* ---- Abitudini settimanali ---- */
+  .hb-grid { display: grid; grid-template-columns: 42px repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+  .hb-head { font-size: .74rem; font-weight: 700; color: var(--muted); text-align: center; padding: 4px 2px; line-height: 1.2; }
+  .hb-head small { display: block; font-weight: 400; font-size: .68rem; }
+  .hb-day { display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700; color: var(--muted); border-radius: 8px; background: var(--bg); }
+  .hb-day.today { color: var(--accent); border: 1px solid var(--accent); }
+  .hb-cell { min-height: 44px; padding: 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 3px; align-items: stretch; justify-content: center; text-align: left; }
+  .hb-cell.has { border-color: rgba(47, 111, 94, .45); background: rgba(47, 111, 94, .06); }
+  .hb-cell.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .hb-plus { text-align: center; color: var(--muted); opacity: .45; font-size: .85rem; }
+  .hb-pill { font-size: .68rem; line-height: 1.15; padding: 2px 5px; border-radius: 6px; background: var(--accent); color: var(--accent-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hb-picker { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .hb-task-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .hb-task-row:last-child { border-bottom: 0; }
+  .hb-slot-chip { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; padding: 3px 9px; border-radius: 99px; background: rgba(47, 111, 94, .12); color: var(--ok); font-weight: 600; border: 0; }
 
   /* ---- Statistiche / Bilancio ---- */
   .st-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
@@ -192,7 +208,8 @@ const PAGE_TEMPLATE = `<!doctype html>
   .st-rbar i.high { background: #2f6f5e; }
   .st-rbar i.medium { background: #5fb89f; }
   .st-rbar i.low { background: #a8d8ca; }
-  .st-rbar i.ontime { background: var(--ok); }
+  .st-rbar i.onhabit { background: var(--ok); }
+  .st-rbar i.ontime { background: #89cbb7; }
   .st-rbar i.latetime { background: var(--warn); }
   .st-stub { width: 6px; height: 18px; border-radius: 3px; background: var(--line); position: relative; z-index: 2; }
   .st-rnum { font-size: .82rem; font-weight: 700; white-space: nowrap; position: relative; z-index: 2; }
@@ -231,14 +248,16 @@ const PAGE_TEMPLATE = `<!doctype html>
     var hash = (window.location.hash || "").toLowerCase();
     var startParam = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.start_param) || "";
     if (hash === "#stats" || hash === "#bilancio" || window.location.search.indexOf("tab=stats") >= 0 || startParam === "stats") return "stats";
+    if (hash === "#habits" || hash === "#abitudini" || window.location.search.indexOf("tab=habits") >= 0 || startParam === "habits") return "habits";
     return "tasks";
   }
   var state = { me: null, houseId: null, data: null, tab: initialTab(), editing: null, adding: false, error: "",
-    mineFirst: savedOrder === "mine" || savedOrder === "mineany" || savedDlMine === "1", tlExpanded: false, weekExpanded: false, openTask: null, swapPicking: null, handoffPicking: null, digestDraft: {}, weeklyDraft: null, insultDraft: {}, insultSev: "high",
-    statsPeriod: "7d", statsColor: "severity", openStatMember: null };
+    mineFirst: savedOrder === "mine" || savedOrder === "mineany" || savedDlMine === "1", tlExpanded: false, weekExpanded: false, openTask: null, swapPicking: null, handoffPicking: null, weekendDraft: null, weeklyDraft: null, insultDraft: {}, insultSev: "high",
+    habitCell: null, statsPeriod: "7d", statsColor: "severity", openStatMember: null };
   window.addEventListener("hashchange", function () {
     var hash = (window.location.hash || "").toLowerCase();
     if (hash === "#stats" || hash === "#bilancio") { state.tab = "stats"; render(); }
+    if (hash === "#habits" || hash === "#abitudini") { state.tab = "habits"; render(); }
   });
   var root = document.getElementById("root");
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -505,12 +524,18 @@ const PAGE_TEMPLATE = `<!doctype html>
     var pendingSwap = (state.data.swaps || []).filter(function (w) { return w.taskId === task.id; })[0];
     var canSwap = task.assignMode === "alternate" && !pendingSwap && task.assignUserIds.indexOf(state.data.viewerId) >= 0 && task.assignUserIds.length > 1;
     var canHandoff = canDone && !pendingSwap && task.assigneeId === state.data.viewerId && handoffCandidates().length > 0;
+    var myTaskHabits = (state.data.habits || []).filter(function (hb) { return hb.taskId === task.id; });
+    var habitLine = myTaskHabits.length
+      ? h("div", { class: "muted", style: "font-size:.8rem;margin-top:6px" }, "⭐ Abitudine: " + myTaskHabits.map(habitSlotLabel).join(", "))
+      : null;
     return h("div", { class: "dl-detail" },
       h("div", { class: "muted dl-meta" }, h("span", { class: "tag " + task.severity }, SEVERITY[task.severity]), extra.join(" · ")),
+      habitLine,
       h("div", { class: "dl-actions" },
         showDone ? h("button", { class: "primary", onclick: done }, "Fatto") : null,
         canHandoff ? h("button", { "aria-label": "Chiedi a un coinquilino di farla al posto tuo", onclick: function () { askHandoff(task); } }, "🤝 Passa a…") : null,
         canSwap ? h("button", { "aria-label": "Chiedi di scambiare il turno", onclick: function () { askSwap(task); } }, "🔄 Scambia turno") : null,
+        h("button", { onclick: function () { state.tab = "habits"; render(); } }, "📅 Abitudine"),
         h("button", { onclick: function () { state.editing = task.id; state.adding = false; render(); } }, "✏️ Modifica"),
         h("button", { class: "danger ghost", onclick: remove }, "🗑 Elimina")
       ),
@@ -989,28 +1014,157 @@ const PAGE_TEMPLATE = `<!doctype html>
     );
   }
 
-  // ---------- Promemoria giornalieri ----------
-  var DIGEST_TITLES = { morning: "☀️ Buongiorno", evening: "🌙 Riepilogo serale" };
-  var DIGEST_HINTS = {
-    morning: "Cosa e' in ritardo e cosa scade oggi o domani, piu' le prossime 3 attivita' se vuoi portarti avanti.",
-    evening: "Cosa dovrai fare domani."
-  };
+  // ---------- Abitudini settimanali ----------
+  var HABIT_DAYS = [[1, "Lun"], [2, "Mar"], [3, "Mer"], [4, "Gio"], [5, "Ven"], [6, "Sab"], [0, "Dom"]];
+  var HABIT_BANDS = [
+    { key: "morning", icon: "☀️", label: "Mattina", range: "8-13" },
+    { key: "afternoon", icon: "🌤", label: "Pomeriggio", range: "13-18" },
+    { key: "evening", icon: "🌙", label: "Sera", range: "18-24" }
+  ];
+  function habitDayLabel(wd) {
+    var found = HABIT_DAYS.filter(function (d) { return d[0] === wd; })[0];
+    return found ? found[1] : "";
+  }
+  function habitBandLabel(band) {
+    var found = HABIT_BANDS.filter(function (b) { return b.key === band; })[0];
+    return found ? found.label : band;
+  }
+  function habitSlotLabel(hb) {
+    return habitDayLabel(hb.weekday) + " " + habitBandLabel(hb.band).toLowerCase();
+  }
+  function toggleHabit(taskId, weekday, band) {
+    api("POST", "/api/houses/" + state.houseId + "/habits/toggle", { taskId: taskId, weekday: weekday, band: band })
+      .then(function (res) { state.data.habits = res.habits || []; state.error = ""; render(); })
+      .catch(fail);
+  }
+  function viewHabits() {
+    var habits = state.data.habits || [];
+    var tasks = state.data.tasks || [];
+    var taskById = {};
+    tasks.forEach(function (t) { taskById[t.id] = t; });
+    var todayWd = new Date().getDay();
+    var myStats = state.data.stats && state.data.stats["7d"]
+      ? state.data.stats["7d"].members.filter(function (m) { return m.userId === state.data.viewerId; })[0]
+      : null;
+    var myHabitPts = myStats ? (myStats.doneOnHabit || 0) : 0;
+
+    var introCard = h("div", { class: "card" },
+      h("div", { class: "dl-title" }, "📅 Il tuo calendario settimanale"),
+      h("p", { class: "muted", style: "margin:6px 0 8px" }, "Scegli in quali giorni e fasce preferisci fare le tue attivita': il bot ti scrive in privato all'inizio della fascia. Se le completi entro la fascia guadagni ⭐ punti abitudine."),
+      h("div", { class: "row" },
+        h("span", { class: "st-kpi ok" }, "⭐ " + myHabitPts + (myHabitPts === 1 ? " punto questa settimana" : " punti questa settimana")),
+        h("a", { class: "contrib", href: "https://t.me/" + BOT_USERNAME + "?start=habits", target: "_blank" }, "💬 Attiva chat privata")
+      )
+    );
+
+    var grid = h("div", { class: "hb-grid" }, h("div", {}));
+    HABIT_BANDS.forEach(function (b) {
+      grid.appendChild(h("div", { class: "hb-head" }, b.icon + " " + b.label, h("small", {}, b.range)));
+    });
+
+    HABIT_DAYS.forEach(function (d) {
+      var wd = d[0];
+      grid.appendChild(h("div", { class: "hb-day" + (wd === todayWd ? " today" : "") }, d[1]));
+      HABIT_BANDS.forEach(function (b) {
+        var inCell = habits.filter(function (hb) { return hb.weekday === wd && hb.band === b.key && taskById[hb.taskId]; });
+        var sel = state.habitCell && state.habitCell.weekday === wd && state.habitCell.band === b.key;
+        var cell = h("button", {
+          type: "button",
+          class: "hb-cell" + (inCell.length ? " has" : "") + (sel ? " sel" : ""),
+          onclick: function () { state.habitCell = sel ? null : { weekday: wd, band: b.key }; render(); }
+        });
+        if (!inCell.length) {
+          cell.appendChild(h("span", { class: "hb-plus" }, "+"));
+        } else {
+          inCell.forEach(function (hb) {
+            cell.appendChild(h("span", { class: "hb-pill", title: taskById[hb.taskId].name }, taskById[hb.taskId].name));
+          });
+        }
+        grid.appendChild(cell);
+      });
+    });
+
+    var sortedTasks = tasks.slice().sort(function (a, b) {
+      var ra = a.assigneeId === state.data.viewerId ? 0 : (a.assigneeId === null || a.assigneeId === undefined ? 1 : 2);
+      var rb = b.assigneeId === state.data.viewerId ? 0 : (b.assigneeId === null || b.assigneeId === undefined ? 1 : 2);
+      return ra - rb || a.name.localeCompare(b.name, "it");
+    });
+
+    var picker = null;
+    if (state.habitCell) {
+      var cellDay = habitDayLabel(state.habitCell.weekday);
+      var cellBand = habitBandLabel(state.habitCell.band);
+      picker = h("div", { class: "hb-picker" },
+        h("div", { class: "row", style: "margin-bottom:6px" },
+          h("div", { class: "grow", style: "font-weight:600;font-size:.9rem" }, cellDay + " · " + cellBand),
+          h("button", { class: "ghost", style: "padding:4px 8px;font-size:.82rem", onclick: function () { state.habitCell = null; render(); } }, "Chiudi")
+        ),
+        sortedTasks.length
+          ? h("div", { class: "chips" }, sortedTasks.map(function (t) {
+              var on = habits.some(function (hb) {
+                return hb.taskId === t.id && hb.weekday === state.habitCell.weekday && hb.band === state.habitCell.band;
+              });
+              return h("button", {
+                type: "button",
+                class: "chip" + (on ? " on" : ""),
+                onclick: function () { toggleHabit(t.id, state.habitCell.weekday, state.habitCell.band); }
+              }, (on ? "✓ " : "+ ") + t.name);
+            }))
+          : h("p", { class: "muted", style: "margin:4px 0 0" }, "Nessuna attivita' ancora.")
+      );
+    }
+
+    var calCard = h("div", { class: "card" },
+      h("div", { class: "muted", style: "font-size:.84rem" }, "Tocca una casella per aggiungere o togliere attivita'."),
+      grid,
+      picker
+    );
+
+    var tasksCard = h("div", { class: "card" },
+      h("div", { class: "dl-title", style: "margin-bottom:6px" }, "Attivita' e fasce scelte"),
+      !sortedTasks.length ? h("p", { class: "muted" }, "Nessuna attivita' ancora.") : sortedTasks.map(function (t) {
+        var mine = habits.filter(function (hb) { return hb.taskId === t.id; });
+        return h("div", { class: "hb-task-row" },
+          h("div", { class: "grow" },
+            h("div", { style: "font-weight:600;font-size:.9rem" }, t.name),
+            h("div", { class: "muted", style: "font-size:.76rem" }, whoLabel(t) + " · " + t.frequency)
+          ),
+          mine.length
+            ? h("div", { class: "chips", style: "margin-top:0" }, mine.map(function (hb) {
+                return h("button", {
+                  type: "button",
+                  class: "hb-slot-chip",
+                  title: "Rimuovi fascia",
+                  onclick: function () { toggleHabit(t.id, hb.weekday, hb.band); }
+                }, habitSlotLabel(hb) + " ✕");
+              }))
+            : h("span", { class: "muted", style: "font-size:.78rem" }, "nessuna fascia")
+        );
+      })
+    );
+
+    return h("div", {}, introCard, calCard, tasksCard);
+  }
+
+  // ---------- Riepilogo di inizio weekend ----------
+  var WEEKDAY_NAMES = ["Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"];
   var NL2 = String.fromCharCode(10) + String.fromCharCode(10);
 
-  function digestCard(d) {
-    var draft = state.digestDraft[d.kind];
+  function weekendDigestCard() {
+    var d = state.data.weekendDigest || { enabled: true, weekday: 6, time: "09:30", intro: null, defaultIntro: "☀️ Buon weekend! Ecco cosa resta da fare", skipIfEmpty: true, preview: "", previewEmpty: false };
+    var draft = state.weekendDraft;
     if (!draft) {
-      draft = { enabled: d.enabled, time: d.time, intro: d.intro || "", skipIfEmpty: d.skipIfEmpty, dirty: false };
-      state.digestDraft[d.kind] = draft;
+      draft = { enabled: d.enabled, weekday: d.weekday, time: d.time, intro: d.intro || "", skipIfEmpty: d.skipIfEmpty, dirty: false };
+      state.weekendDraft = draft;
     }
     var bodyText = d.preview.indexOf(NL2) >= 0 ? d.preview.slice(d.preview.indexOf(NL2)) : "";
     var bubble = h("div", { class: "bubble" });
     var note = h("div", { class: "muted", style: "font-size:.8rem;margin-top:4px" });
     var save = h("button", { class: "primary", onclick: function () {
-      var payload = { digests: {} };
-      payload.digests[d.kind] = { enabled: draft.enabled, time: draft.time, intro: draft.intro, skipIfEmpty: draft.skipIfEmpty };
-      api("PATCH", "/api/houses/" + state.houseId, payload).then(function (data) {
-        delete state.digestDraft[d.kind];
+      api("PATCH", "/api/houses/" + state.houseId, {
+        weekendDigest: { enabled: draft.enabled, weekday: draft.weekday, time: draft.time, intro: draft.intro, skipIfEmpty: draft.skipIfEmpty }
+      }).then(function (data) {
+        state.weekendDraft = null;
         state.data = data; state.error = ""; render();
       }).catch(fail);
     } }, "Salva");
@@ -1025,6 +1179,12 @@ const PAGE_TEMPLATE = `<!doctype html>
 
     var toggle = h("input", { type: "checkbox", onchange: function (e) { draft.enabled = e.target.checked; change(); } });
     toggle.checked = draft.enabled;
+    var daySel = h("select", { onchange: function (e) { draft.weekday = Number(e.target.value); change(); } });
+    WEEKDAY_NAMES.forEach(function (label, idx) {
+      var opt = h("option", { value: String(idx) }, label);
+      if (idx === draft.weekday) opt.selected = true;
+      daySel.appendChild(opt);
+    });
     var time = h("input", { type: "time", value: draft.time, onchange: function (e) { if (e.target.value) { draft.time = e.target.value; change(); } } });
     var intro = h("input", { type: "text", maxlength: "200", placeholder: d.defaultIntro, value: draft.intro, oninput: function (e) { draft.intro = e.target.value; change(); } });
     var skip = h("input", { type: "checkbox", onchange: function (e) { draft.skipIfEmpty = e.target.checked; change(); } });
@@ -1033,11 +1193,12 @@ const PAGE_TEMPLATE = `<!doctype html>
     var card = h("div", { class: "card digest" },
       h("div", { class: "digest-top" },
         h("label", { class: "switch" }, toggle, h("span", {})),
-        h("div", { class: "title" }, DIGEST_TITLES[d.kind]),
+        h("div", { class: "title" }, "☀️ Riepilogo di inizio weekend"),
         time
       ),
       h("div", { class: "digest-body" },
-        h("p", { class: "muted", style: "margin:6px 0 10px" }, DIGEST_HINTS[d.kind]),
+        h("p", { class: "muted", style: "margin:6px 0 10px" }, "Un solo messaggio a settimana nel gruppo con ritardi, scadenze del weekend e prossime attivita'. I promemoria quotidiani ora arrivano in privato secondo le tue abitudini."),
+        h("div", { class: "row", style: "margin-bottom:8px" }, h("span", { class: "muted", style: "font-size:.85rem" }, "Giorno"), daySel),
         h("div", { class: "muted", style: "font-size:.8rem;margin-bottom:4px" }, "Frase iniziale (l'elenco sotto e' automatico)"),
         intro,
         h("label", { class: "check", style: "margin-top:8px" }, skip, "Non inviare se non c'e' niente da segnalare"),
@@ -1181,7 +1342,7 @@ const PAGE_TEMPLATE = `<!doctype html>
     notify.checked = state.data.house.notifyChanges;
     return h("div", {},
       h("h2", {}, "Promemoria nel gruppo"),
-      state.data.digests.map(digestCard),
+      weekendDigestCard(),
       weeklySummaryCard(),
       h("h2", {}, "I tuoi insulti segreti"),
       insultsCard(),
@@ -1194,7 +1355,6 @@ const PAGE_TEMPLATE = `<!doctype html>
   }
 
   // ---------- Riepilogo settimanale (foto grafico in chat) ----------
-  var WEEKDAY_NAMES = ["Domenica", "Lunedi'", "Martedi'", "Mercoledi'", "Giovedi'", "Venerdi'", "Sabato"];
 
   function weeklySummaryCard() {
     var ws = state.data.weeklySummary || { enabled: true, weekday: 0, time: "20:00" };
@@ -1284,6 +1444,7 @@ const PAGE_TEMPLATE = `<!doctype html>
       h("div", { class: "st-kpis" },
         h("span", { class: "st-kpi ok" }, st.totalDone === 1 ? "1 fatta" : st.totalDone + " fatte"),
         h("span", { class: "st-kpi" }, st.onTimeRate !== null ? st.onTimeRate + "% in tempo" : "— in tempo"),
+        st.onHabitDone > 0 ? h("span", { class: "st-kpi ok" }, "⭐ " + st.onHabitDone + (st.onHabitDone === 1 ? " abitudine" : " abitudini")) : null,
         h("span", { class: "st-kpi" + (st.totalLate > 0 ? " late" : "") }, st.totalLate === 1 ? "1 ritardo" : st.totalLate + " ritardi")
       )
     );
@@ -1306,8 +1467,10 @@ const PAGE_TEMPLATE = `<!doctype html>
 
         var rightBar;
         if (m.done > 0) {
+          var habitCnt = m.doneOnHabit || 0;
+          var otherOnTime = Math.max(0, m.doneOnTime - habitCnt);
           var segs = state.statsColor === "timeliness"
-            ? [[m.doneOnTime, "ontime"], [m.doneLate, "latetime"]]
+            ? [[habitCnt, "onhabit"], [otherOnTime, "ontime"], [m.doneLate, "latetime"]]
             : [[m.bySeverity.high, "high"], [m.bySeverity.medium, "medium"], [m.bySeverity.low, "low"]];
           rightBar = h("div", { class: "st-rbar", style: "width:" + rPct + "%" },
             segs.filter(function (s) { return s[0] > 0; }).map(function (s) {
@@ -1338,7 +1501,7 @@ const PAGE_TEMPLATE = `<!doctype html>
             h("div", { class: "st-right" },
               meanPct > 0 ? h("div", { class: "st-mean", style: "left:" + meanPct.toFixed(1) + "%" }) : null,
               rightBar,
-              h("span", { class: "st-rnum" }, String(m.done), deltaEl)
+              h("span", { class: "st-rnum" }, String(m.done), (m.doneOnHabit || 0) > 0 ? h("span", { class: "st-delta pos" }, "⭐" + m.doneOnHabit) : null, deltaEl)
             )
           )
         );
@@ -1346,6 +1509,7 @@ const PAGE_TEMPLATE = `<!doctype html>
         if (open) {
           var chips = h("div", { class: "st-chips" },
             h("span", { class: "st-chip ok" }, m.doneOnTime + " in tempo"),
+            (m.doneOnHabit || 0) > 0 ? h("span", { class: "st-chip ok" }, "⭐ " + m.doneOnHabit + " nella tua fascia") : null,
             m.doneLate > 0 ? h("span", { class: "st-chip late" }, m.doneLate + " fatte in ritardo") : null,
             m.helpedOthers > 0 ? h("span", { class: "st-chip ok" }, "🤝 " + m.helpedOthers + " al posto di altri") : null,
             m.lateCount > 0 ? h("span", { class: "st-chip late" }, "⚠️ " + m.lateCount + (m.lateCount === 1 ? " ritardo sui turni" : " ritardi sui turni")) : null
@@ -1360,7 +1524,7 @@ const PAGE_TEMPLATE = `<!doctype html>
       chartCard.appendChild(rowsWrap);
 
       var legendItems = state.statsColor === "timeliness"
-        ? [["#c0392b", "Ritardi sui turni"], ["var(--ok)", "Fatte in tempo"], ["var(--warn)", "Fatte in ritardo"]]
+        ? [["#c0392b", "Ritardi sui turni"], ["var(--ok)", "Nella tua fascia ⭐"], ["#89cbb7", "In tempo"], ["var(--warn)", "In ritardo"]]
         : [["#c0392b", "Ritardi sui turni"], ["#2f6f5e", "Importanti"], ["#5fb89f", "Medie"], ["#a8d8ca", "Poco imp."]];
       var legend = h("div", { class: "st-legend" },
         legendItems.map(function (it) {
@@ -1438,7 +1602,7 @@ const PAGE_TEMPLATE = `<!doctype html>
     var header = h("div", { class: "row head" }, h("div", { class: "grow" }, h("h1", {}, state.data.house.name), h("div", { class: "muted" }, state.me.user.displayName)), side);
     if (state.me.houses.length > 1) {
       var select = h("select", { onchange: function (e) {
-        state.houseId = Number(e.target.value); state.data = null; state.editing = null; state.adding = false; state.digestDraft = {}; state.weeklyDraft = null; state.insultDraft = {}; state.openStatMember = null;
+        state.houseId = Number(e.target.value); state.data = null; state.editing = null; state.adding = false; state.weekendDraft = null; state.weeklyDraft = null; state.insultDraft = {}; state.habitCell = null; state.openStatMember = null;
         try { localStorage.setItem("house", String(state.houseId)); } catch (err) {}
         loadHouse();
       } });
@@ -1447,14 +1611,14 @@ const PAGE_TEMPLATE = `<!doctype html>
     }
 
     var tabs = h("nav", {});
-    [["tasks", "Attivita'"], ["stats", "Bilancio"], ["members", "Membri"], ["messages", "Messaggi"]].forEach(function (t) {
-      tabs.appendChild(h("button", { class: state.tab === t[0] ? "active" : "", onclick: function () { state.tab = t[0]; render(); } }, t[1]));
+    [["tasks", "📋", "Attivita'"], ["habits", "Abitudini", "Abitudini"], ["stats", "📊", "Bilancio"], ["members", "👥", "Membri"], ["messages", "Messaggi", "Messaggi"]].forEach(function (t) {
+      tabs.appendChild(h("button", { class: state.tab === t[0] ? "active" : "", title: t[2], "aria-label": t[2], onclick: function () { state.tab = t[0]; render(); } }, t[1]));
     });
     // Il registro e' secondario: un pulsante piccolo in fondo alla barra (solo icona su telefono).
     tabs.appendChild(h("button", { class: "minor" + (state.tab === "log" ? " active" : ""), title: "Registro", "aria-label": "Registro",
       onclick: function () { state.tab = "log"; render(); } }, "🧾", h("span", { class: "lbl" }, " Registro")));
 
-    var view = state.tab === "stats" ? viewStats() : state.tab === "members" ? viewMembers() : state.tab === "messages" ? viewMessages() : state.tab === "log" ? viewLog() : viewTasks();
+    var view = state.tab === "habits" ? viewHabits() : state.tab === "stats" ? viewStats() : state.tab === "members" ? viewMembers() : state.tab === "messages" ? viewMessages() : state.tab === "log" ? viewLog() : viewTasks();
     var parts = [header, viewAbsences(), viewSwaps(), tabs, state.error ? h("p", { class: "error" }, state.error) : null, view].filter(Boolean);
     root.replaceChildren.apply(root, parts);
   }

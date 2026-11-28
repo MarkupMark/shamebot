@@ -30,7 +30,7 @@ describe("Tag delle persone", () => {
     const sent: string[] = [];
     await runDueChecks(store, async (_c, text) => void sent.push(text), new Date("2026-11-08T08:00:00.000Z"), (items) => items[0]);
     const { text, entities } = renderMentions(sent[0]!);
-    expect(text).toBe("⏰ Bagno · scade oggi · tocca a Anna");
+    expect(text).toBe("⏰ Bagno · scade oggi · tocca a Anna (Casa)");
     expect(entities).toEqual([expect.objectContaining({ offset: text.indexOf("Anna"), length: 4, user: expect.objectContaining({ id: 22 }) })]);
   });
 
