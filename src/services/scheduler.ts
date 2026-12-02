@@ -21,6 +21,8 @@ export async function runDueChecks(
 ): Promise<number> {
   // Scadenze vecchie (di prima dei periodi fissi): si allineano alla fine del loro periodo.
   await store.alignDeadlinesToPeriods(now);
+  // Turni scaduti oltre il giorno di grazia: scorrono al coinquilino successivo.
+  await store.rolloverExpiredTurns(now);
   const tasks = await store.listTasksWithHouses();
   const [away, emptyHouses] = await Promise.all([store.listAwayUsers(), store.listEmptyHouses()]);
   let sent = 0;

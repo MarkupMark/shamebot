@@ -769,6 +769,10 @@ export function formatLogEntry(entry: LogEntry, timezone: string): string {
     minute: "2-digit",
   }).format(new Date(entry.createdAt)).replace(",", "");
 
+  if (entry.userId === null && entry.kind === "updated" && entry.detail) {
+    return `${when} · ⏭ ${entry.taskName} (${entry.detail})`;
+  }
+
   const icon = {
     done: "✅",
     created: entry.detail === "ripristinata" ? "♻️" : "➕",

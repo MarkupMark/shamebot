@@ -26,6 +26,7 @@ import type {
 } from "../types/domain.js";
 import type { Db, SqlParam, SqlRow } from "./db.js";
 import { describeTaskChanges } from "../utils/tasks.js";
+import { oneDayMs } from "../utils/duration.js";
 import { buildNoticeStages, getDueAt } from "./policy.js";
 import { dueAfterCompletion, firstDueAt, nextPeriod, periodAround } from "./periods.js";
 import { endOfLocalDay } from "./digest.js";
@@ -985,15 +986,22 @@ export class HouseStore {
       ? nextPeriod(periodAround(completedAt, task.intervalMs, tz), task.intervalMs, tz).end
       : dueAfterCompletion(dueAt, completedAt, task.intervalMs, tz);
     const anchor = new Date(nextDue.getTime() - task.intervalMs).toISOString();
+    const scheduledAssigneeId =
+      task.assignMode === "alternate" && task.assignUserIds.length > 0
+        ? task.assignUserIds[task.assignTurn % task.assignUserIds.length]
+        : null;
+    const advanceTurn =
+      task.assignMode === "alternate" &&
+      (task.assigneeId === null || task.assigneeId === userId || scheduledAssigneeId === userId);
     await this.db.run(
       `UPDATE tasks
        SET cycle_anchor_at = ?, last_completed_by = ?, completed_count = completed_count + 1, updated_at = ?,
-           assign_turn = CASE WHEN assign_mode = 'alternate' THEN assign_turn + 1 ELSE assign_turn END,
+           assign_turn = CASE WHEN ? = 1 THEN assign_turn + 1 ELSE assign_turn END,
            handoff_user_id = NULL,
            reminder_three_hours_sent_at = NULL, reminder_thirty_minutes_sent_at = NULL,
            overdue_notice_sent_at = NULL, nudge_sent_at = NULL
        WHERE id = ? AND house_id = ?`,
-      [anchor, userId, iso, taskId, houseId],
+      [anchor, userId, iso, advanceTurn ? 1 : 0, taskId, houseId],
     );
     await this.addLog(houseId, userId, taskId, task.name, "done", null, completedAt, {
       severity: task.severity,
@@ -1218,6 +1226,64 @@ export class HouseStore {
       moved += 1;
     }
     return moved;
+  }
+
+  /**
+   * Fa scorrere avanti le attivita' "a turno" (alternate) scadute oltre il periodo di grazia (1 giorno,
+   * o l'intera frequenza se inferiore a 1 giorno) senza penalita' aggiuntive: il turno passa al coinquilino
+   * successivo e la scadenza si sposta alla finestra corrente (o successiva se ne resta meno di un terzo).
+   * Salta le attivita' in pausa per assenza e registra una voce neutra nel registro.
+   */
+  async rolloverExpiredTurns(now: Date = new Date()): Promise<number> {
+    const [tasks, away, emptyHouses] = await Promise.all([
+      this.listTasksWithHouses(),
+      this.listAwayUsers(),
+      this.listEmptyHouses(),
+    ]);
+    let rolled = 0;
+
+    for (const task of tasks) {
+      if (task.assignMode !== "alternate" || task.assignUserIds.length < 2 || task.slotDueAt) {
+        continue;
+      }
+      if ((task.assigneeId !== null && away.has(awayKey(task.house.id, task.assigneeId))) || emptyHouses.has(task.house.id)) {
+        continue;
+      }
+      const dueAt = getDueAt(task);
+      const graceMs = Math.min(oneDayMs, task.intervalMs);
+      if (now.getTime() < dueAt.getTime() + graceMs) {
+        continue;
+      }
+
+      const nextDue = firstDueAt(now, task.intervalMs, this.timezone);
+      const anchor = new Date(nextDue.getTime() - task.intervalMs).toISOString();
+      const nextTurn = task.assignTurn + 1;
+      const nextAssigneeId = task.assignUserIds[nextTurn % task.assignUserIds.length]!;
+
+      await this.db.run(
+        `UPDATE tasks
+         SET cycle_anchor_at = ?, assign_turn = ?, handoff_user_id = NULL, updated_at = ?,
+             reminder_three_hours_sent_at = NULL, reminder_thirty_minutes_sent_at = NULL,
+             overdue_notice_sent_at = NULL, nudge_sent_at = NULL
+         WHERE id = ? AND house_id = ?`,
+        [anchor, nextTurn, now.toISOString(), task.id, task.house.id],
+      );
+
+      const prevName = task.assigneeName ?? "?";
+      const nextName = (await this.getUserById(nextAssigneeId))?.displayName ?? "?";
+      await this.addLog(
+        task.house.id,
+        null,
+        task.id,
+        task.name,
+        "updated",
+        `turno passato: ${prevName} → ${nextName}`,
+        now,
+      );
+      rolled += 1;
+    }
+
+    return rolled;
   }
 
   async markNoticesHandled(taskId: number, stages: NoticeStageKey[], at: Date): Promise<void> {

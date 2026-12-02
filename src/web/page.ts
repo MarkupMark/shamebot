@@ -945,6 +945,7 @@ const PAGE_TEMPLATE = `<!doctype html>
   }
 
   function logText(entry) {
+    if (entry.userId === null && entry.detail) return "\\"" + entry.taskName + "\\": " + entry.detail;
     if (entry.kind === "done") return "ha fatto \\"" + entry.taskName + "\\"";
     if (entry.kind === "created") return (entry.detail === "ripristinata" ? "ha ripristinato \\"" : "ha aggiunto \\"") + entry.taskName + "\\"";
     if (entry.kind === "deleted") return "ha eliminato \\"" + entry.taskName + "\\"";
@@ -958,8 +959,11 @@ const PAGE_TEMPLATE = `<!doctype html>
       var restore = entry.restorable ? h("button", { onclick: function () {
         api("POST", "/api/houses/" + state.houseId + "/log/" + entry.id + "/restore").then(loadHouse).catch(fail);
       } }, "Ripristina") : null;
+      var head = entry.userId === null
+        ? h("div", {}, "⏭ " + logText(entry))
+        : h("div", {}, h("strong", {}, entry.userName), " " + logText(entry));
       list.appendChild(h("li", { class: "row" },
-        h("div", { class: "grow" }, h("div", {}, h("strong", {}, entry.userName), " " + logText(entry)), h("div", { class: "muted" }, when(entry.createdAt))),
+        h("div", { class: "grow" }, head, h("div", { class: "muted" }, when(entry.createdAt))),
         restore
       ));
     });

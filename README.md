@@ -37,6 +37,10 @@ e tiene un registro di chi ha fatto cosa. La "vergogna" e' solo interna alla cas
   o con "Inverti ordine". Dal pulsante 🔄 sulla card un coinquilino chiede a un altro della rotazione di scambiarsi il
   turno; nel gruppo compaiono "✅ Accetto" / "❌ Rifiuto" (risponde solo chi l'ha ricevuta, anche dal portale).
   Se accetta, i due si invertono nella rotazione. Chi ha chiesto puo' annullare finche' non c'e' risposta.
+  Se un'attivita' *a turno* resta scaduta oltre 1 giorno di grazia (e chi era di turno non e' fuori casa), il turno
+  scorre silenziosamente al coinquilino successivo nella finestra corrente, lasciando una voce neutra nel registro
+  senza penalita' extra. Se invece un altro coinquilino completa l'attivita' al posto di chi era assegnato, il turno
+  successivo resta a chi doveva farla (nel Bilancio viene comunque riconosciuto l'aiuto).
 - **Lista delle attivita' nel portale.** Una sola lista, raggruppata per scadenza (in ritardo, oggi, entro domenica, ...).
   *Fatto* e' sempre a portata di mano per le tue e per quelle di chiunque; toccando un'attivita' si apre il dettaglio con
   gravita', turni, *Fatto*, *Passa a…*, *Scambia turno*, *Modifica* ed *Elimina*. "Entro domenica" mostra le prime 3 (*Vedi tutte* per il resto).

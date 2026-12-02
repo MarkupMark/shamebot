@@ -134,11 +134,19 @@ export default {
     const { store, send, sendPhoto } = createRuntime(env, siteUrl);
     const now = new Date();
     const tz = timezoneOf(env);
-    ctx.waitUntil(runDueChecks(store, send, now));
-    ctx.waitUntil(runWeekendDigests(store, send, now, tz));
-    ctx.waitUntil(runHabitReminders(store, send, now, tz));
-    ctx.waitUntil(runWeeklySummaries(store, sendPhoto, now, tz, siteUrl));
-    ctx.waitUntil(store.pruneExpired());
+    ctx.waitUntil(
+      (async () => {
+        await store.alignDeadlinesToPeriods(now);
+        await store.rolloverExpiredTurns(now);
+        await Promise.all([
+          runDueChecks(store, send, now),
+          runWeekendDigests(store, send, now, tz),
+          runHabitReminders(store, send, now, tz),
+          runWeeklySummaries(store, sendPhoto, now, tz, siteUrl),
+          store.pruneExpired(),
+        ]);
+      })(),
+    );
   },
 };
 
