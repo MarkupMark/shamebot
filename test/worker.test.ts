@@ -234,6 +234,47 @@ describe("Promemoria weekend e abitudini dal portale", () => {
     void store;
     void luca;
   });
+
+  it("sposta un'abitudine da una fascia all'altra (drag & drop)", async () => {
+    const { lucaSession, house, call } = await setup();
+    const base = `/api/houses/${house.id}`;
+    const created = await call(lucaSession, "POST", `${base}/tasks`, { name: "Bagno", interval: "1 settimana", notify: false });
+    const taskId = created.json.task.id as number;
+
+    expect((await call(lucaSession, "POST", `${base}/habits/move`, {
+      taskId, fromWeekday: 7, fromBand: "evening", toWeekday: 5, toBand: "morning",
+    })).status).toBe(400);
+    expect((await call(lucaSession, "POST", `${base}/habits/move`, {
+      taskId, fromWeekday: 3, fromBand: "night", toWeekday: 5, toBand: "morning",
+    })).status).toBe(400);
+    expect((await call(lucaSession, "POST", `${base}/habits/move`, {
+      taskId: 9999, fromWeekday: 3, fromBand: "evening", toWeekday: 5, toBand: "morning",
+    })).status).toBe(404);
+
+    await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId, weekday: 3, band: "evening" });
+
+    // Stessa casella: nessun cambiamento
+    const noop = await call(lucaSession, "POST", `${base}/habits/move`, {
+      taskId, fromWeekday: 3, fromBand: "evening", toWeekday: 3, toBand: "evening",
+    });
+    expect(noop.status).toBe(200);
+    expect(noop.json.habits).toMatchObject([{ taskId, weekday: 3, band: "evening" }]);
+
+    // Spostamento su cella vuota
+    const moved = await call(lucaSession, "POST", `${base}/habits/move`, {
+      taskId, fromWeekday: 3, fromBand: "evening", toWeekday: 5, toBand: "morning",
+    });
+    expect(moved.status).toBe(200);
+    expect(moved.json.habits).toMatchObject([{ taskId, weekday: 5, band: "morning" }]);
+
+    // Spostamento su cella che ha gia' la stessa attivita': elimina il duplicato sorgente
+    await call(lucaSession, "POST", `${base}/habits/toggle`, { taskId, weekday: 1, band: "afternoon" });
+    const merged = await call(lucaSession, "POST", `${base}/habits/move`, {
+      taskId, fromWeekday: 5, fromBand: "morning", toWeekday: 1, toBand: "afternoon",
+    });
+    expect(merged.status).toBe(200);
+    expect(merged.json.habits).toMatchObject([{ taskId, weekday: 1, band: "afternoon" }]);
+  });
 });
 
 describe("Insulti dal portale", () => {

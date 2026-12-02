@@ -6,7 +6,7 @@
  */
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { renderAppPage } from "../src/web/page.js";
+import { isPortalPath, renderAppPage } from "../src/web/page.js";
 import { renderContributePage } from "../src/web/contribute.js";
 import { renderAdminPage } from "../src/web/admin.js";
 import { defaultInsults } from "../src/services/insults.js";
@@ -148,19 +148,20 @@ function buildData() {
 
 createServer((req, res) => {
   const url = req.url ?? "/";
-  if (url === "/" || url === "/login") {
+  const pathname = new URL(url, "http://localhost").pathname;
+  if (isPortalPath(pathname)) {
     res.setHeader("content-type", "text/html; charset=utf-8");
     return res.end(renderAppPage({ botUsername: "vergognati_bot", siteUrl: "" }));
   }
-  if (url === "/admin") {
+  if (pathname === "/admin") {
     res.setHeader("content-type", "text/html; charset=utf-8");
     return res.end(renderAdminPage());
   }
-  if (url === "/contribuisci") {
+  if (pathname === "/contribuisci") {
     res.setHeader("content-type", "text/html; charset=utf-8");
     return res.end(renderContributePage({ repoUrl: "https://github.com/MarkupMark/shamebot" }));
   }
-  if (url === "/favicon.png") {
+  if (pathname === "/favicon.png") {
     res.setHeader("content-type", "image/png");
     return res.end(readFileSync(new URL("../favicon.png", import.meta.url)));
   }
@@ -225,6 +226,31 @@ createServer((req, res) => {
         if (idx >= 0) habits.splice(idx, 1);
         else habits.push({ id: Date.now(), taskId: parsed.taskId, weekday: parsed.weekday, band: parsed.band });
         return res.end(JSON.stringify({ ok: true, added, habits }));
+      }
+      if (req.method === "POST" && url === "/api/houses/1/habits/move") {
+        const parsed = JSON.parse(body || "{}") as {
+          taskId: number;
+          fromWeekday: number;
+          fromBand: "morning" | "afternoon" | "evening";
+          toWeekday: number;
+          toBand: "morning" | "afternoon" | "evening";
+        };
+        if (parsed.fromWeekday !== parsed.toWeekday || parsed.fromBand !== parsed.toBand) {
+          const srcIdx = habits.findIndex(
+            (h) => h.taskId === parsed.taskId && h.weekday === parsed.fromWeekday && h.band === parsed.fromBand,
+          );
+          if (srcIdx >= 0) {
+            const targetExists = habits.some(
+              (h) => h.taskId === parsed.taskId && h.weekday === parsed.toWeekday && h.band === parsed.toBand,
+            );
+            if (targetExists) habits.splice(srcIdx, 1);
+            else {
+              habits[srcIdx]!.weekday = parsed.toWeekday;
+              habits[srcIdx]!.band = parsed.toBand;
+            }
+          }
+        }
+        return res.end(JSON.stringify({ ok: true, habits }));
       }
       const swapReq = url.match(/^\/api\/houses\/1\/tasks\/(\d+)\/(swap|handoff)$/);
       const swapAct = url.match(/^\/api\/houses\/1\/swaps\/(\d+)\/(accept|reject|cancel)$/);

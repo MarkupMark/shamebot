@@ -660,6 +660,44 @@ export class HouseStore {
     return { added: !existing, habits: await this.listMyHabits(houseId, userId) };
   }
 
+  async moveHabit(
+    houseId: number,
+    userId: number,
+    taskId: number,
+    fromWeekday: number,
+    fromBand: HabitBand,
+    toWeekday: number,
+    toBand: HabitBand,
+  ): Promise<TaskHabit[] | null> {
+    const task = await this.getTask(houseId, taskId);
+    if (!task) {
+      return null;
+    }
+    if (fromWeekday === toWeekday && fromBand === toBand) {
+      return await this.listMyHabits(houseId, userId);
+    }
+    const source = await this.db.first(
+      "SELECT id FROM task_habits WHERE house_id = ? AND user_id = ? AND task_id = ? AND weekday = ? AND band = ?",
+      [houseId, userId, taskId, fromWeekday, fromBand],
+    );
+    if (!source) {
+      return await this.listMyHabits(houseId, userId);
+    }
+    const target = await this.db.first(
+      "SELECT id FROM task_habits WHERE house_id = ? AND user_id = ? AND task_id = ? AND weekday = ? AND band = ?",
+      [houseId, userId, taskId, toWeekday, toBand],
+    );
+    if (target) {
+      await this.db.run("DELETE FROM task_habits WHERE id = ?", [Number(source.id)]);
+    } else {
+      await this.db.run(
+        "UPDATE task_habits SET weekday = ?, band = ?, last_reminded_date = NULL WHERE id = ?",
+        [toWeekday, toBand, Number(source.id)],
+      );
+    }
+    return await this.listMyHabits(houseId, userId);
+  }
+
   async hasHabitAt(houseId: number, userId: number, taskId: number, at: Date): Promise<boolean> {
     const slot = habitSlotAt(at, this.timezone);
     if (!slot) {

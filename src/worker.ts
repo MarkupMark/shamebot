@@ -17,7 +17,7 @@ import { renderStatsChartPng } from "./services/chart-png.js";
 import { defaultInsults, maxInsultLength, maxInsultsPerSeverity } from "./services/insults.js";
 import { getDueAt } from "./services/policy.js";
 import { verifyTelegramMiniAppInitData } from "./services/web-auth.js";
-import { renderAppPage } from "./web/page.js";
+import { isPortalPath, renderAppPage } from "./web/page.js";
 import { AbsenceError, SwapError, TooEarlyError } from "./services/houses.js";
 import { windowStart } from "./services/periods.js";
 import { renderContributePage } from "./web/contribute.js";
@@ -79,7 +79,7 @@ export default {
         return new Response(isBotPaused(env.BOT_PAUSED) ? "paused" : "ok");
       }
 
-      if ((url.pathname === "/" || url.pathname === "/login") && request.method === "GET") {
+      if (isPortalPath(url.pathname) && request.method === "GET") {
         return htmlResponse(renderAppPage({ botUsername, siteUrl }));
       }
 
@@ -327,6 +327,57 @@ async function routeApi(request: Request, env: WorkerEnv, url: URL, siteUrl: str
       ok: true,
       added: result.added,
       habits: result.habits.map((h) => ({ id: h.id, taskId: h.taskId, weekday: h.weekday, band: h.band })),
+    });
+  }
+
+  if (rest === "habits/move") {
+    if (method !== "POST") {
+      return methodNotAllowed(["POST"]);
+    }
+    const body = await readJsonObject(request);
+    const taskId = body.taskId;
+    const fromWeekday = body.fromWeekday;
+    const fromBand = body.fromBand;
+    const toWeekday = body.toWeekday;
+    const toBand = body.toBand;
+    if (typeof taskId !== "number" || !Number.isInteger(taskId) || taskId <= 0) {
+      throw new HttpError(400, "Attivita' non valida.");
+    }
+    if (
+      typeof fromWeekday !== "number" ||
+      !Number.isInteger(fromWeekday) ||
+      fromWeekday < 0 ||
+      fromWeekday > 6 ||
+      typeof toWeekday !== "number" ||
+      !Number.isInteger(toWeekday) ||
+      toWeekday < 0 ||
+      toWeekday > 6
+    ) {
+      throw new HttpError(400, "Giorno non valido (0-6).");
+    }
+    if (
+      typeof fromBand !== "string" ||
+      !habitBandValues.includes(fromBand as HabitBand) ||
+      typeof toBand !== "string" ||
+      !habitBandValues.includes(toBand as HabitBand)
+    ) {
+      throw new HttpError(400, "Fascia oraria non valida.");
+    }
+    const habits = await store.moveHabit(
+      house.id,
+      user.id,
+      taskId,
+      fromWeekday,
+      fromBand as HabitBand,
+      toWeekday,
+      toBand as HabitBand,
+    );
+    if (!habits) {
+      throw new HttpError(404, "Attivita' non trovata");
+    }
+    return jsonResponse({
+      ok: true,
+      habits: habits.map((h) => ({ id: h.id, taskId: h.taskId, weekday: h.weekday, band: h.band })),
     });
   }
 

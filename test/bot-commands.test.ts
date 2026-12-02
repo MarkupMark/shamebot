@@ -106,7 +106,7 @@ describe("Comando /stats", () => {
     expect(photoCall?.caption).toContain("Ultimi 7 giorni");
     expect(photoCall?.caption).toContain("1 fatta");
     expect(JSON.stringify(photoCall?.markup)).toContain("Scopri di più");
-    expect(JSON.stringify(photoCall?.markup)).toContain("https://shame.test/#stats");
+    expect(JSON.stringify(photoCall?.markup)).toContain("https://shame.test/bilancio");
 
     out.length = 0;
     await say(1, "Luca", "/stats 30");

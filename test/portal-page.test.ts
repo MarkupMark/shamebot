@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderAppPage } from "../src/web/page.js";
+import { isPortalPath, PORTAL_TAB_PATHS, renderAppPage } from "../src/web/page.js";
 
 describe("portale", () => {
   const html = renderAppPage({ botUsername: "shamebot_test" });
@@ -65,8 +65,56 @@ describe("portale", () => {
     expect(html).toContain("← Ritardi");
     expect(html).toContain("Fatte →");
     expect(html).toContain("Chi fa cosa");
-    expect(html).toContain('"#stats"');
+    expect(html).toContain('"/bilancio"');
+    expect(html).toContain('"/abitudini"');
     expect(html).toContain("function weeklySummaryCard");
     expect(html).toContain("/stats/chart.png?period=7d");
+  });
+
+  it("ogni tab ha un sub-link dedicato riconosciuto da isPortalPath e dal client", () => {
+    for (const p of [
+      "/",
+      "/login",
+      ...Object.values(PORTAL_TAB_PATHS),
+      "/tasks",
+      "/habits",
+      "/stats",
+      "/members",
+      "/messages",
+      "/log",
+      "/abitudini/",
+      "/Abitudini",
+    ]) {
+      expect(isPortalPath(p)).toBe(true);
+    }
+
+    for (const p of ["/api/me", "/admin", "/contribuisci", "/webhook", "/sconosciuto"]) {
+      expect(isPortalPath(p)).toBe(false);
+    }
+
+    expect(html).toContain("function tabFromLocation");
+    expect(html).toContain("function setTab");
+    expect(html).toContain('"popstate"');
+    for (const tabPath of Object.values(PORTAL_TAB_PATHS)) {
+      expect(html).toContain(`"${tabPath}"`);
+    }
+  });
+
+  it("Abitudini: titolo aggiornato, stelle prima del testo, griglia invertita, layout largo e drag & drop", () => {
+    expect(html).toContain("Quando vuoi fare le pulizie settimanali 📅");
+    expect(html).not.toContain("Scegli in quali giorni e fasce");
+    expect(html).not.toContain("Attiva chat privata");
+
+    const starsIdx = html.indexOf("punto questa settimana");
+    const ruleIdx = html.indexOf("Se le completi entro la fascia guadagni ⭐ punti abitudine.");
+    expect(starsIdx).toBeGreaterThan(-1);
+    expect(ruleIdx).toBeGreaterThan(starsIdx);
+
+    expect(html).toContain(".hb-scroll");
+    expect(html).toContain(".hb-band");
+    expect(html).toContain(".hb-grip");
+    expect(html).toContain("function startHabitDrag");
+    expect(html).toContain("/habits/move");
+    expect(html).toContain("max-width: 1140px");
   });
 });

@@ -7,6 +7,38 @@ export type AppTemplateOptions = {
  * Portale della casa: una sola pagina (login Telegram, attivita', registro, coinquilini).
  * Il codice client evita template literal e backslash per poter vivere dentro questa stringa.
  */
+export const PORTAL_TAB_PATHS = {
+  tasks: "/attivita",
+  habits: "/abitudini",
+  stats: "/bilancio",
+  members: "/membri",
+  messages: "/messaggi",
+  log: "/registro",
+} as const;
+
+const portalPagePaths = new Set<string>([
+  "/",
+  "/login",
+  "/attivita",
+  "/tasks",
+  "/abitudini",
+  "/habits",
+  "/bilancio",
+  "/stats",
+  "/membri",
+  "/members",
+  "/messaggi",
+  "/messages",
+  "/registro",
+  "/log",
+]);
+
+/** True se il pathname corrisponde al portale (home, login o uno dei tab). */
+export function isPortalPath(pathname: string): boolean {
+  const clean = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return portalPagePaths.has(clean.toLowerCase());
+}
+
 export function renderAppPage({ botUsername }: AppTemplateOptions): string {
   return PAGE_TEMPLATE.replace("__BOT_USERNAME__", JSON.stringify(botUsername));
 }
@@ -30,6 +62,12 @@ const PAGE_TEMPLATE = `<!doctype html>
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, system-ui, "Segoe UI", sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 16px 16px 80px; }
+  @media (min-width: 760px) {
+    main { max-width: 960px; padding: 20px 24px 80px; }
+  }
+  @media (min-width: 1100px) {
+    main { max-width: 1140px; }
+  }
   h1 { font-size: 1.4rem; margin: 8px 0 4px; }
   h2 { font-size: 1.05rem; margin: 20px 0 8px; }
   .muted { color: var(--muted); font-size: .9rem; }
@@ -166,16 +204,29 @@ const PAGE_TEMPLATE = `<!doctype html>
   }
 
   /* ---- Abitudini settimanali ---- */
-  .hb-grid { display: grid; grid-template-columns: 42px repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
-  .hb-head { font-size: .74rem; font-weight: 700; color: var(--muted); text-align: center; padding: 4px 2px; line-height: 1.2; }
-  .hb-head small { display: block; font-weight: 400; font-size: .68rem; }
-  .hb-day { display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700; color: var(--muted); border-radius: 8px; background: var(--bg); }
+  .hb-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 10px; padding-bottom: 4px; }
+  .hb-grid { display: grid; grid-template-columns: 78px repeat(7, minmax(96px, 1fr)); gap: 6px; min-width: 760px; }
+  @media (min-width: 760px) {
+    .hb-grid { grid-template-columns: 92px repeat(7, minmax(0, 1fr)); min-width: 0; }
+  }
+  .hb-corner { position: sticky; left: 0; z-index: 2; background: var(--card); }
+  .hb-band { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: .76rem; font-weight: 700; color: var(--muted); border-radius: 8px; background: var(--bg); padding: 6px 4px; line-height: 1.2; position: sticky; left: 0; z-index: 2; }
+  .hb-band small { display: block; font-weight: 400; font-size: .68rem; margin-top: 2px; }
+  .hb-day { display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700; color: var(--muted); border-radius: 8px; background: var(--bg); padding: 6px 4px; }
   .hb-day.today { color: var(--accent); border: 1px solid var(--accent); }
-  .hb-cell { min-height: 44px; padding: 4px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 3px; align-items: stretch; justify-content: center; text-align: left; }
+  .hb-cell { min-height: 64px; padding: 5px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); display: flex; flex-direction: column; gap: 4px; align-items: stretch; justify-content: flex-start; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+  .hb-cell.empty { justify-content: center; }
   .hb-cell.has { border-color: rgba(47, 111, 94, .45); background: rgba(47, 111, 94, .06); }
   .hb-cell.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .hb-plus { text-align: center; color: var(--muted); opacity: .45; font-size: .85rem; }
-  .hb-pill { font-size: .68rem; line-height: 1.15; padding: 2px 5px; border-radius: 6px; background: var(--accent); color: var(--accent-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hb-cell.hb-drop { border-color: var(--accent); border-style: dashed; background: rgba(47, 111, 94, .18); box-shadow: inset 0 0 0 2px var(--accent); }
+  .hb-plus { text-align: center; color: var(--muted); opacity: .45; font-size: .9rem; }
+  .hb-pill { display: flex; align-items: center; gap: 3px; font-size: .72rem; line-height: 1.2; padding: 3px 5px 3px 2px; border-radius: 6px; background: var(--accent); color: var(--accent-text); font-weight: 600; min-width: 0; }
+  .hb-pill-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .hb-grip { flex-shrink: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; padding: 2px 3px; opacity: .82; font-size: .76rem; letter-spacing: -1px; line-height: 1; border-radius: 4px; }
+  .hb-grip:hover { opacity: 1; background: rgba(255,255,255,.18); }
+  .hb-grip:active { cursor: grabbing; }
+  .hb-pill.hb-dragging { opacity: .32; }
+  .hb-ghost { position: fixed; z-index: 9999; pointer-events: none; padding: 5px 10px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: .78rem; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.28); transform: translate(-20px, -50%); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
   .hb-picker { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
   .hb-task-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .hb-task-row:last-child { border-bottom: 0; }
@@ -244,20 +295,60 @@ const PAGE_TEMPLATE = `<!doctype html>
   // Un solo filtro per tutto il portale: "Tutte" o "Prima le mie" (vale per Prossime scadenze e per la lista).
   var savedOrder = null, savedDlMine = null;
   try { savedOrder = localStorage.getItem("taskOrder"); savedDlMine = localStorage.getItem("dlMine"); } catch (e) {}
-  function initialTab() {
-    var hash = (window.location.hash || "").toLowerCase();
-    var startParam = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.start_param) || "";
-    if (hash === "#stats" || hash === "#bilancio" || window.location.search.indexOf("tab=stats") >= 0 || startParam === "stats") return "stats";
-    if (hash === "#habits" || hash === "#abitudini" || window.location.search.indexOf("tab=habits") >= 0 || startParam === "habits") return "habits";
-    return "tasks";
+  var TAB_PATHS = {
+    tasks: "/attivita",
+    habits: "/abitudini",
+    stats: "/bilancio",
+    members: "/membri",
+    messages: "/messaggi",
+    log: "/registro"
+  };
+  var TAB_ALIASES = {
+    attivita: "tasks", tasks: "tasks",
+    abitudini: "habits", habits: "habits",
+    bilancio: "stats", stats: "stats",
+    membri: "members", members: "members",
+    messaggi: "messages", messages: "messages",
+    registro: "log", log: "log"
+  };
+  function tabFromSlug(raw) {
+    if (!raw) return null;
+    var s = String(raw).toLowerCase();
+    while (s.charAt(0) === "/" || s.charAt(0) === "#") s = s.slice(1);
+    while (s.length && s.charAt(s.length - 1) === "/") s = s.slice(0, -1);
+    return TAB_ALIASES[s] || null;
   }
-  var state = { me: null, houseId: null, data: null, tab: initialTab(), editing: null, adding: false, error: "",
+  function tabFromLocation() {
+    var fromPath = tabFromSlug(window.location.pathname);
+    if (fromPath) return fromPath;
+    var fromHash = tabFromSlug(window.location.hash);
+    if (fromHash) return fromHash;
+    var q = (window.location.search || "").toLowerCase();
+    var m = q.match(/[?&]tab=([a-z]+)/);
+    if (m && TAB_ALIASES[m[1]]) return TAB_ALIASES[m[1]];
+    var startParam = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.start_param) || "";
+    return tabFromSlug(startParam) || "tasks";
+  }
+  function setTab(next, skipHistory) {
+    state.tab = next;
+    if (!skipHistory && window.history && window.history.pushState) {
+      var target = TAB_PATHS[next] || "/";
+      if (window.location.pathname !== target) {
+        try { window.history.pushState({ tab: next }, "", target); } catch (e) {}
+      }
+    }
+    render();
+  }
+  var state = { me: null, houseId: null, data: null, tab: tabFromLocation(), editing: null, adding: false, error: "",
     mineFirst: savedOrder === "mine" || savedOrder === "mineany" || savedDlMine === "1", tlExpanded: false, weekExpanded: false, openTask: null, swapPicking: null, handoffPicking: null, weekendDraft: null, weeklyDraft: null, insultDraft: {}, insultSev: "high",
     habitCell: null, statsPeriod: "7d", statsColor: "severity", openStatMember: null };
   window.addEventListener("hashchange", function () {
-    var hash = (window.location.hash || "").toLowerCase();
-    if (hash === "#stats" || hash === "#bilancio") { state.tab = "stats"; render(); }
-    if (hash === "#habits" || hash === "#abitudini") { state.tab = "habits"; render(); }
+    var t = tabFromSlug(window.location.hash);
+    if (t) setTab(t, true);
+  });
+  window.addEventListener("popstate", function () {
+    state.tab = tabFromLocation();
+    render();
   });
   var root = document.getElementById("root");
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -535,7 +626,7 @@ const PAGE_TEMPLATE = `<!doctype html>
         showDone ? h("button", { class: "primary", onclick: done }, "Fatto") : null,
         canHandoff ? h("button", { "aria-label": "Chiedi a un coinquilino di farla al posto tuo", onclick: function () { askHandoff(task); } }, "🤝 Passa a…") : null,
         canSwap ? h("button", { "aria-label": "Chiedi di scambiare il turno", onclick: function () { askSwap(task); } }, "🔄 Scambia turno") : null,
-        h("button", { onclick: function () { state.tab = "habits"; render(); } }, "📅 Abitudine"),
+        h("button", { onclick: function () { setTab("habits"); } }, "📅 Abitudine"),
         h("button", { onclick: function () { state.editing = task.id; state.adding = false; render(); } }, "✏️ Modifica"),
         h("button", { class: "danger ghost", onclick: remove }, "🗑 Elimina")
       ),
@@ -1036,10 +1127,92 @@ const PAGE_TEMPLATE = `<!doctype html>
   function habitSlotLabel(hb) {
     return habitDayLabel(hb.weekday) + " " + habitBandLabel(hb.band).toLowerCase();
   }
+  var habitDragEndedAt = 0;
   function toggleHabit(taskId, weekday, band) {
     api("POST", "/api/houses/" + state.houseId + "/habits/toggle", { taskId: taskId, weekday: weekday, band: band })
       .then(function (res) { state.data.habits = res.habits || []; state.error = ""; render(); })
       .catch(fail);
+  }
+  function moveHabit(taskId, fromWeekday, fromBand, toWeekday, toBand) {
+    var current = state.data.habits || [];
+    var prev = current.map(function (x) { return Object.assign({}, x); });
+    var hasTarget = current.some(function (x) {
+      return x.taskId === taskId && x.weekday === toWeekday && x.band === toBand;
+    });
+    var next = [];
+    current.forEach(function (x) {
+      if (x.taskId === taskId && x.weekday === fromWeekday && x.band === fromBand) {
+        if (!hasTarget) next.push(Object.assign({}, x, { weekday: toWeekday, band: toBand }));
+      } else {
+        next.push(x);
+      }
+    });
+    state.data.habits = next;
+    render();
+    api("POST", "/api/houses/" + state.houseId + "/habits/move", {
+      taskId: taskId, fromWeekday: fromWeekday, fromBand: fromBand, toWeekday: toWeekday, toBand: toBand
+    }).then(function (res) {
+      state.data.habits = res.habits || []; state.error = ""; render();
+    }).catch(function (err) {
+      state.data.habits = prev; fail(err);
+    });
+  }
+  function findHabitCell(x, y) {
+    var el = document.elementFromPoint(x, y);
+    while (el && el !== document.body) {
+      if (el.classList && el.classList.contains("hb-cell")) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function startHabitDrag(e, taskId, taskName, fromWd, fromBand, sourceEl) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    sourceEl.classList.add("hb-dragging");
+    var ghost = h("div", { class: "hb-ghost" }, "⋮⋮ " + taskName);
+    ghost.style.left = e.clientX + "px";
+    ghost.style.top = e.clientY + "px";
+    document.body.appendChild(ghost);
+    var hoverCell = null;
+    var scrollEl = document.querySelector(".hb-scroll");
+
+    function setHover(next) {
+      if (hoverCell === next) return;
+      if (hoverCell) hoverCell.classList.remove("hb-drop");
+      hoverCell = next;
+      if (hoverCell) hoverCell.classList.add("hb-drop");
+    }
+    function onMove(ev) {
+      ghost.style.left = ev.clientX + "px";
+      ghost.style.top = ev.clientY + "px";
+      if (scrollEl) {
+        var r = scrollEl.getBoundingClientRect();
+        if (ev.clientX < r.left + 36) scrollEl.scrollLeft -= 12;
+        else if (ev.clientX > r.right - 36) scrollEl.scrollLeft += 12;
+      }
+      setHover(findHabitCell(ev.clientX, ev.clientY));
+    }
+    function onEnd(ev) {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+      sourceEl.classList.remove("hb-dragging");
+      var target = ev.type === "pointerup" ? (findHabitCell(ev.clientX, ev.clientY) || hoverCell) : null;
+      setHover(null);
+      habitDragEndedAt = Date.now();
+      if (target) {
+        var toWd = Number(target.getAttribute("data-wd"));
+        var toBand = target.getAttribute("data-band");
+        if (toWd !== fromWd || toBand !== fromBand) {
+          moveHabit(taskId, fromWd, fromBand, toWd, toBand);
+        }
+      }
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
   }
   function viewHabits() {
     var habits = state.data.habits || [];
@@ -1053,35 +1226,59 @@ const PAGE_TEMPLATE = `<!doctype html>
     var myHabitPts = myStats ? (myStats.doneOnHabit || 0) : 0;
 
     var introCard = h("div", { class: "card" },
-      h("div", { class: "dl-title" }, "📅 Il tuo calendario settimanale"),
-      h("p", { class: "muted", style: "margin:6px 0 8px" }, "Scegli in quali giorni e fasce preferisci fare le tue attivita': il bot ti scrive in privato all'inizio della fascia. Se le completi entro la fascia guadagni ⭐ punti abitudine."),
-      h("div", { class: "row" },
-        h("span", { class: "st-kpi ok" }, "⭐ " + myHabitPts + (myHabitPts === 1 ? " punto questa settimana" : " punti questa settimana")),
-        h("a", { class: "contrib", href: "https://t.me/" + BOT_USERNAME + "?start=habits", target: "_blank" }, "💬 Attiva chat privata")
-      )
+      h("div", { class: "dl-title" }, "Quando vuoi fare le pulizie settimanali 📅"),
+      h("div", { style: "margin-top:8px" },
+        h("span", { class: "st-kpi ok" }, "⭐ " + myHabitPts + (myHabitPts === 1 ? " punto questa settimana" : " punti questa settimana"))
+      ),
+      h("p", { class: "muted", style: "margin:8px 0 0" }, "Se le completi entro la fascia guadagni ⭐ punti abitudine.")
     );
 
-    var grid = h("div", { class: "hb-grid" }, h("div", {}));
-    HABIT_BANDS.forEach(function (b) {
-      grid.appendChild(h("div", { class: "hb-head" }, b.icon + " " + b.label, h("small", {}, b.range)));
+    var grid = h("div", { class: "hb-grid" }, h("div", { class: "hb-corner" }));
+    HABIT_DAYS.forEach(function (d) {
+      grid.appendChild(h("div", { class: "hb-day" + (d[0] === todayWd ? " today" : "") }, d[1]));
     });
 
-    HABIT_DAYS.forEach(function (d) {
-      var wd = d[0];
-      grid.appendChild(h("div", { class: "hb-day" + (wd === todayWd ? " today" : "") }, d[1]));
-      HABIT_BANDS.forEach(function (b) {
+    HABIT_BANDS.forEach(function (b) {
+      grid.appendChild(h("div", { class: "hb-band" }, b.icon + " " + b.label, h("small", {}, b.range)));
+      HABIT_DAYS.forEach(function (d) {
+        var wd = d[0];
         var inCell = habits.filter(function (hb) { return hb.weekday === wd && hb.band === b.key && taskById[hb.taskId]; });
         var sel = state.habitCell && state.habitCell.weekday === wd && state.habitCell.band === b.key;
-        var cell = h("button", {
-          type: "button",
-          class: "hb-cell" + (inCell.length ? " has" : "") + (sel ? " sel" : ""),
-          onclick: function () { state.habitCell = sel ? null : { weekday: wd, band: b.key }; render(); }
+        var cell = h("div", {
+          role: "button",
+          tabindex: "0",
+          "data-wd": String(wd),
+          "data-band": b.key,
+          class: "hb-cell" + (inCell.length ? " has" : " empty") + (sel ? " sel" : ""),
+          onclick: function () {
+            if (Date.now() - habitDragEndedAt < 250) return;
+            state.habitCell = sel ? null : { weekday: wd, band: b.key };
+            render();
+          },
+          onkeydown: function (ev) {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault();
+              state.habitCell = sel ? null : { weekday: wd, band: b.key };
+              render();
+            }
+          }
         });
         if (!inCell.length) {
           cell.appendChild(h("span", { class: "hb-plus" }, "+"));
         } else {
           inCell.forEach(function (hb) {
-            cell.appendChild(h("span", { class: "hb-pill", title: taskById[hb.taskId].name }, taskById[hb.taskId].name));
+            var tName = taskById[hb.taskId].name;
+            var pillEl = h("div", { class: "hb-pill", title: tName });
+            var grip = h("span", {
+              class: "hb-grip",
+              title: "Trascina per spostare",
+              "aria-label": "Trascina " + tName + " in un'altra casella",
+              onclick: function (ev) { ev.stopPropagation(); },
+              onpointerdown: function (ev) { startHabitDrag(ev, hb.taskId, tName, wd, b.key, pillEl); }
+            }, "⋮⋮");
+            pillEl.appendChild(grip);
+            pillEl.appendChild(h("span", { class: "hb-pill-txt" }, tName));
+            cell.appendChild(pillEl);
           });
         }
         grid.appendChild(cell);
@@ -1119,8 +1316,8 @@ const PAGE_TEMPLATE = `<!doctype html>
     }
 
     var calCard = h("div", { class: "card" },
-      h("div", { class: "muted", style: "font-size:.84rem" }, "Tocca una casella per aggiungere o togliere attivita'."),
-      grid,
+      h("div", { class: "muted", style: "font-size:.84rem" }, "Tocca una casella per aggiungere o togliere attivita', oppure trascina da ⋮⋮ per spostarle."),
+      h("div", { class: "hb-scroll" }, grid),
       picker
     );
 
@@ -1616,11 +1813,11 @@ const PAGE_TEMPLATE = `<!doctype html>
 
     var tabs = h("nav", {});
     [["tasks", "📋", "Attivita'"], ["habits", "Abitudini", "Abitudini"], ["stats", "📊", "Bilancio"], ["members", "👥", "Membri"], ["messages", "Messaggi", "Messaggi"]].forEach(function (t) {
-      tabs.appendChild(h("button", { class: state.tab === t[0] ? "active" : "", title: t[2], "aria-label": t[2], onclick: function () { state.tab = t[0]; render(); } }, t[1]));
+      tabs.appendChild(h("button", { class: state.tab === t[0] ? "active" : "", title: t[2], "aria-label": t[2], onclick: function () { setTab(t[0]); } }, t[1]));
     });
     // Il registro e' secondario: un pulsante piccolo in fondo alla barra (solo icona su telefono).
     tabs.appendChild(h("button", { class: "minor" + (state.tab === "log" ? " active" : ""), title: "Registro", "aria-label": "Registro",
-      onclick: function () { state.tab = "log"; render(); } }, "🧾", h("span", { class: "lbl" }, " Registro")));
+      onclick: function () { setTab("log"); } }, "🧾", h("span", { class: "lbl" }, " Registro")));
 
     var view = state.tab === "habits" ? viewHabits() : state.tab === "stats" ? viewStats() : state.tab === "members" ? viewMembers() : state.tab === "messages" ? viewMessages() : state.tab === "log" ? viewLog() : viewTasks();
     var parts = [header, viewAbsences(), viewSwaps(), tabs, state.error ? h("p", { class: "error" }, state.error) : null, view].filter(Boolean);

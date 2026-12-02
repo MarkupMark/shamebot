@@ -34,7 +34,7 @@ describe("Riepilogo settimanale con foto", () => {
     expect(sent[0]?.chatId).toBe(-100);
     expect(sent[0]?.photoLen).toBeGreaterThan(500);
     expect(sent[0]?.caption).toContain("1 fatta");
-    expect(sent[0]?.buttons).toEqual([[{ text: "📊 Scopri di più", url: "https://shame.test/#stats" }]]);
+    expect(sent[0]?.buttons).toEqual([[{ text: "📊 Scopri di più", url: "https://shame.test/bilancio" }]]);
   });
 
   it("rispetta enabled=false e casa vuota (tutti fuori casa)", async () => {

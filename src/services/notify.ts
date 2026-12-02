@@ -89,7 +89,7 @@ export async function safeSendPhoto(
   }
 }
 
-/** Pulsante "Scopri di più" verso /#stats se `siteUrl` e' un URL pubblico HTTP(S) valido per Telegram. */
+/** Pulsante "Scopri di più" verso /bilancio se `siteUrl` e' un URL pubblico HTTP(S) valido per Telegram. */
 export function statsMoreButtons(siteUrl?: string): PhotoButton[][] | undefined {
   const trimmed = siteUrl?.trim().replace(/\/+$/, "");
   if (!trimmed) {
@@ -100,7 +100,7 @@ export function statsMoreButtons(siteUrl?: string): PhotoButton[][] | undefined 
     if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
       return undefined;
     }
-    return [[{ text: "📊 Scopri di più", url: `${trimmed}/#stats` }]];
+    return [[{ text: "📊 Scopri di più", url: `${trimmed}/bilancio` }]];
   } catch {
     return undefined;
   }
